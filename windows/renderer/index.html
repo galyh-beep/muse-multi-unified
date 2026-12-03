@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Muse Multi-Account</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="page">
+  <header class="header">
+    <div class="logo">M</div>
+    <div class="titles">
+      <h1>Muse</h1>
+      <p>Multi-Account</p>
+    </div>
+  </header>
+
+  <nav class="tabs" aria-label="Halaman dashboard">
+    <button class="tab tab-active" data-tab="akun">Akun</button>
+    <button class="tab" data-tab="monitor">Monitor</button>
+    <button class="tab" data-tab="sesi">Sesi</button>
+  </nav>
+
+  <div id="summary" class="summary-tiles">
+    <div class="stat-tile"><div class="stat-num">–</div><div class="stat-label">Memuat…</div></div>
+  </div>
+  <div id="ops-strip" class="ops-strip"></div>
+
+  <div id="update-banner" class="banner hidden">
+    <span id="update-text" class="banner-text"></span>
+    <button id="update-download" class="btn btn-accent btn-small">Download</button>
+  </div>
+
+  <section id="tab-akun">
+    <h2 class="section">AKUN SAYA</h2>
+    <div id="filter-row" class="filter-row"></div>
+    <div id="account-list"></div>
+    <button id="add-btn" class="btn btn-accent btn-block">＋ Tambah akun Muse</button>
+    <button id="check-update-btn" class="btn btn-card btn-block">Periksa update</button>
+  </section>
+
+  <section id="tab-monitor" class="hidden">
+    <div class="section-row">
+      <h2 class="section">MONITOR</h2>
+      <button id="monitor-refresh" class="btn btn-card btn-small">Refresh + probe muse.ai</button>
+    </div>
+    <div id="monitor-body"><p class="empty">Memuat telemetry…</p></div>
+  </section>
+
+  <section id="tab-sesi" class="hidden">
+    <div class="section-row">
+      <h2 class="section">SESI</h2>
+      <button id="sesi-refresh" class="btn btn-card btn-small">Refresh</button>
+    </div>
+    <div id="sesi-body"><p class="empty">Memuat sesi…</p></div>
+  </section>
+
+  <p class="footer" id="footer-text"></p>
+</div>
+
+<!-- Modal tambah / ubah nama akun -->
+<div id="modal-overlay" class="overlay hidden">
+  <div class="modal">
+    <h3 id="modal-title">Tambah akun Muse</h3>
+    <p id="modal-desc" class="modal-desc">Nama profil bebas, sesuai keinginan sendiri. Akun baru dapat slot sendiri, loginnya tidak akan menimpa akun lain.</p>
+    <input id="modal-input" type="text" maxlength="30" placeholder="Nama profil, mis. Dhy">
+    <div class="modal-actions">
+      <button id="modal-cancel" class="btn btn-card">Batal</button>
+      <button id="modal-ok" class="btn btn-accent">Tambah &amp; buka</button>
+    </div>
+  </div>
+</div>
+
+<!-- Menu klik-kanan kartu akun -->
+<div id="card-menu" class="card-menu hidden"></div>
+
+<div id="toast" class="toast hidden"></div>
+
+<script src="renderer.js"></script>
+</body>
+</html>
