@@ -1,0 +1,59 @@
+{
+  "author": "Mas Dien",
+  "build": {
+    "appId": "com.masdien.musemulti.windows",
+    "copyright": "Copyright © 2026 Mas Dien",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*",
+      "renderer/**/*",
+      "assets/icon.png",
+      "assets/icon.ico",
+      "package.json"
+    ],
+    "nsis": {
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "oneClick": false,
+      "shortcutName": "Muse Multi-Account"
+    },
+    "productName": "Muse Multi-Account",
+    "publish": null,
+    "win": {
+      "artifactName": "${productName}-v${version}-windows-${arch}.${ext}",
+      "icon": "assets/icon.ico",
+      "target": [
+        {
+          "arch": [
+            "x64"
+          ],
+          "target": "nsis"
+        },
+        {
+          "arch": [
+            "x64"
+          ],
+          "target": "zip"
+        }
+      ]
+    }
+  },
+  "description": "Satu aplikasi Windows untuk membuka banyak akun Muse (muse.ai) sekaligus — tiap akun login sendiri-sendiri, loginnya tidak saling menimpa.",
+  "devDependencies": {
+    "electron": "^37.0.0",
+    "electron-builder": "^26.0.12"
+  },
+  "license": "MIT",
+  "main": "src/main.js",
+  "name": "muse-multi-account-windows",
+  "scripts": {
+    "dist": "electron-builder --win --x64",
+    "pack": "electron-builder --win --x64 --publish never",
+    "start": "electron .",
+    "test": "node --test tests/*.test.js"
+  },
+  "version": "2.0.0"
+}
