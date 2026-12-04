@@ -1,4 +1,4 @@
-# Muse Multi Unified v2.2.0
+# Muse Multi Unified v2.3.0
 
 Satu proyek terpadu untuk membuka banyak akun Muse (muse.ai) sekaligus — tiap akun login sendiri-sendiri dan sesinya tidak saling menimpa — untuk **Windows** dan **Android**.
 
@@ -9,6 +9,10 @@ Versi terpadu ini mengintegrasikan ulang fitur dari tiga sumber:
 3. **Android `muse-multi` v1.3.1** (Kotlin + Jetpack Compose) — isolasi profil WebView (`ProfileStore`), halaman Akun/Monitor/Sesi, telemetri, kuota Weekly + Additional otomatis, deteksi nama companion, notifikasi pesan masuk & approval, status VM/sesi kedaluwarsa, scheduled tasks (MUSE OPS), floating switcher + quick-bar Chats/Search/Settings.
 
 Fitur-fitur tersebut disatukan supaya saling mengisi: identitas akun (nama + email), kuota, status operasional (unread, approval, VM, scheduled tasks), dan pemantauan (Monitor/Sesi) tersedia di kedua platform sejauh masuk akal untuk platformnya. Rincian per fitur ada di [docs/FEATURE_MATRIX.md](docs/FEATURE_MATRIX.md).
+
+## Yang baru di v2.3.0
+
+- **Tema baru** di Windows dan Android: latar langit pucat dengan bukit lembut, outline navy tebal, bayangan keras offset, tile warna jenuh membulat besar, dan navigasi pill dengan item aktif kuning. Fungsi dan data tidak berubah.
 
 ## Yang baru di v2.2.0
 

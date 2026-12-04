@@ -254,10 +254,10 @@ private fun CollapsedProfilePill(
 
     Surface(
         shape = CircleShape,
-        color = MuseColors.SurfaceGlass,
-        border = BorderStroke(1.dp, MuseColors.WorkspaceBorder),
-        shadowElevation = 6.dp,
-        modifier = Modifier.pointerInput(account.id) {
+        color = MuseColors.SurfaceWhite,
+        border = BorderStroke(2.dp, MuseColors.Ink),
+        shadowElevation = 0.dp,
+        modifier = Modifier.hardShadow(cornerRadius = 24.dp).pointerInput(account.id) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
                 var dragStarted = false
@@ -300,7 +300,7 @@ private fun CollapsedProfilePill(
             Icon(
                 imageVector = Icons.Rounded.DragIndicator,
                 contentDescription = "Geser tombol akun",
-                tint = MuseColors.WorkspaceTextMuted,
+                tint = MuseColors.TextMuted,
                 modifier = Modifier.size(14.dp)
             )
             Box(
@@ -315,7 +315,7 @@ private fun CollapsedProfilePill(
             Text(
                 text = pillLabel,
                 style = MaterialTheme.typography.labelLarge,
-                color = MuseColors.WorkspaceTextPrimary,
+                color = MuseColors.Ink,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.widthIn(max = 165.dp)
@@ -343,11 +343,11 @@ private fun ExpandedQuickBar(
     val latestOnDragEnd by rememberUpdatedState(onDragEnd)
 
     Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = MuseColors.SurfaceGlass,
-        border = BorderStroke(1.dp, MuseColors.WorkspaceBorder),
-        shadowElevation = 8.dp,
-        modifier = Modifier.pointerInput(activeAccount.id) {
+        shape = RoundedCornerShape(20.dp),
+        color = MuseColors.SurfaceWhite,
+        border = BorderStroke(2.dp, MuseColors.Ink),
+        shadowElevation = 0.dp,
+        modifier = Modifier.hardShadow(cornerRadius = 20.dp).pointerInput(activeAccount.id) {
             detectDragGestures(
                 onDragEnd = { latestOnDragEnd() },
                 onDragCancel = { latestOnDragEnd() }
@@ -366,7 +366,7 @@ private fun ExpandedQuickBar(
                 Icon(
                     imageVector = Icons.Rounded.DragIndicator,
                     contentDescription = "Geser panel akun",
-                    tint = MuseColors.WorkspaceTextMuted,
+                    tint = MuseColors.TextMuted,
                     modifier = Modifier
                         .padding(start = 4.dp)
                         .size(16.dp)
@@ -379,7 +379,7 @@ private fun ExpandedQuickBar(
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                     contentDescription = "Kembali ke daftar akun",
-                    tint = MuseColors.WorkspaceTextPrimary
+                    tint = MuseColors.Ink
                 )
             }
 
@@ -402,7 +402,7 @@ private fun ExpandedQuickBar(
                     Text(
                         text = activeAccount.label,
                         style = MaterialTheme.typography.labelLarge,
-                        color = MuseColors.WorkspaceTextPrimary,
+                        color = MuseColors.Ink,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -410,7 +410,7 @@ private fun ExpandedQuickBar(
                 Text(
                     text = "muse.ai",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MuseColors.WorkspaceTextSecondary
+                    color = MuseColors.TextSecondary
                 )
             }
 
@@ -422,14 +422,14 @@ private fun ExpandedQuickBar(
                     Icon(
                         imageVector = Icons.Rounded.SwapHoriz,
                         contentDescription = "Pindah akun cepat",
-                        tint = MuseColors.Yellow
+                        tint = MuseColors.Orange
                     )
                 }
 
                 DropdownMenu(
                     expanded = switcherMenuExpanded,
                     onDismissRequest = { onToggleSwitcherMenu(false) },
-                    containerColor = MuseColors.SurfaceElevated
+                    containerColor = MuseColors.SurfaceWhite
                 ) {
                     allAccounts.forEach { account ->
                         val isCurrent = account.id == activeAccount.id
@@ -437,7 +437,7 @@ private fun ExpandedQuickBar(
                             text = {
                                 Text(
                                     text = if (isCurrent) "${account.label} (Aktif)" else account.label,
-                                    color = if (isCurrent) MuseColors.Yellow else MuseColors.WorkspaceTextPrimary
+                                    color = MuseColors.Ink
                                 )
                             },
                             leadingIcon = {
@@ -461,7 +461,7 @@ private fun ExpandedQuickBar(
                 Icon(
                     imageVector = Icons.Rounded.QueryStats,
                     contentDescription = "Sinkronkan kuota Muse",
-                    tint = MuseColors.MintPrimary
+                    tint = MuseColors.TealDeep
                 )
             }
 
@@ -472,7 +472,7 @@ private fun ExpandedQuickBar(
                 Icon(
                     imageVector = Icons.Rounded.Refresh,
                     contentDescription = "Muat ulang halaman",
-                    tint = MuseColors.WorkspaceTextPrimary
+                    tint = MuseColors.Ink
                 )
             }
 
@@ -483,7 +483,7 @@ private fun ExpandedQuickBar(
                 Icon(
                     imageVector = Icons.Rounded.Close,
                     contentDescription = "Lipat quick-bar",
-                    tint = MuseColors.WorkspaceTextSecondary
+                    tint = MuseColors.TextSecondary
                 )
             }
             }
@@ -528,6 +528,7 @@ private fun WebShortcutChip(
         onClick = onClick,
         shape = RoundedCornerShape(14.dp),
         color = MuseColors.Yellow,
+        border = BorderStroke(2.dp, MuseColors.Ink),
         modifier = modifier
     ) {
         Row(

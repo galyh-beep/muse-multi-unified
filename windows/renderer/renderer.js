@@ -10,8 +10,11 @@
  *   (padanan long-press di Android). Tombol × di kartu = hapus akun.
  * - Banner update + tombol "Periksa update" (cek manual, offline = diam).
  */
-const COLOR_NAMES = ['Biru', 'Teal', 'Oranye', 'Merah muda', 'Ungu'];
-const COLOR_HEX = ['#6C8CFF', '#2BB3A3', '#E8A33D', '#E05D7A', '#9B7BFF'];
+// Palet aksen cerah v2.3.0. Indeks warna lama dipertahankan agar
+// data colorIndex pengguna tidak berubah; hanya rona tampilannya dipetakan.
+const COLOR_NAMES = ['Biru', 'Teal', 'Oranye', 'Kuning', 'Mint'];
+const COLOR_HEX = ['#1D7FB8', '#2BB3A3', '#F2542D', '#FFC531', '#5ED6C5'];
+const COLOR_TEXT = ['#FFFFFF', '#FFFFFF', '#FFFFFF', '#102A33', '#102A33'];
 
 const $ = (id) => document.getElementById(id);
 let state = null;
@@ -187,12 +190,14 @@ function render() {
     const stats = acc.stats;
     const card = document.createElement('div');
     card.className = 'card' + (stats.pinned ? ' card-pinned' : '');
+    card.style.setProperty('--account-accent', acc.color);
 
     const top = document.createElement('div');
     top.className = 'card-top';
     const avatar = document.createElement('div');
     avatar.className = 'avatar';
     avatar.style.background = acc.color;
+    avatar.style.color = COLOR_TEXT[COLOR_HEX.indexOf(acc.color)] || '#FFFFFF';
     avatar.textContent = (acc.name[0] || '?').toUpperCase();
     const nameEl = document.createElement('div');
     nameEl.className = 'card-name';
@@ -215,12 +220,16 @@ function render() {
     if (stats.pinned) {
       const pinPill = document.createElement('span');
       pinPill.className = 'pill pill-pinned';
-      pinPill.textContent = '📌 Ter-pin';
+      pinPill.textContent = 'Ter-pin';
       top.appendChild(pinPill);
     }
     const pinBtn = document.createElement('button');
     pinBtn.className = 'card-pin' + (stats.pinned ? ' card-pin-active' : '');
-    pinBtn.textContent = '📌';
+    pinBtn.innerHTML =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" ' +
+      'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<path d="M9 4h6l-1 6 3 3v2H7v-2l3-3-1-6Z"/>' +
+      '<path d="M12 15v6"/></svg>';
     pinBtn.title = stats.pinned ? 'Lepas pin akun ini' : 'Pin akun ini ke atas';
     pinBtn.setAttribute('aria-label', pinBtn.title);
     pinBtn.setAttribute('aria-pressed', stats.pinned ? 'true' : 'false');
@@ -387,7 +396,7 @@ function render() {
     });
     const muteBtn = document.createElement('button');
     muteBtn.className = 'btn btn-card';
-    muteBtn.textContent = stats.muted ? '🔕 Dibisukan' : '🔔 Bisukan';
+    muteBtn.textContent = stats.muted ? 'Dibisukan' : 'Bisukan';
     muteBtn.addEventListener('click', async (e) => {
       e.stopPropagation();
       await window.museDashboard.setMuted(acc.slotId, !stats.muted);

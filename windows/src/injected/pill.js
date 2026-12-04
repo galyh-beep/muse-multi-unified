@@ -6,7 +6,7 @@
  * preload, jadi bisa memakai window.museMulti (contextBridge) dan
  * window.MuseNotifyBridge / window.MuseDownloadBridge.
  *
- * - Pill gelap di pojok kanan atas, menampilkan nama akun + "▾".
+ * - Pill cerah beroutline tinta di pojok kanan atas, menampilkan nama akun + "▾".
  * - Bisa DI-DRAG ke mana saja; posisi tersimpan sebagai fraksi layar
  *   (tetap proporsional walau jendela diubah ukurannya).
  * - Klik (tanpa drag) = menu pindah akun / menu utama / tambah akun.
@@ -29,12 +29,24 @@
 
   function pillStyle(el) {
     el.id = PILL_ID;
-    el.textContent = currentName + ' ▾';
+    el.innerHTML = '';
+    var dot = document.createElement('span');
+    dot.style.cssText =
+      'width:7px;height:7px;flex:none;border-radius:50%;background:#FFC531;border:2px solid #102A33;';
+    var name = document.createElement('span');
+    name.setAttribute('data-muse-account-name', '');
+    name.textContent = currentName;
+    var chevron = document.createElement('span');
+    chevron.textContent = '▾';
+    chevron.style.cssText = 'color:#4A6572;font-size:12px;';
+    el.appendChild(dot);
+    el.appendChild(name);
+    el.appendChild(chevron);
     el.style.cssText =
-      'position:fixed;top:16px;right:16px;z-index:2147483647;' +
-      'background:rgba(27,30,36,0.95);color:#fff;font-family:system-ui,Segoe UI,Arial,sans-serif;' +
-      'font-size:14px;font-weight:700;padding:10px 18px;border:1px solid #2A2E37;border-radius:999px;' +
-      'cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,0.45);user-select:none;-webkit-user-select:none;' +
+      'position:fixed;top:16px;right:16px;z-index:2147483647;display:inline-flex;align-items:center;gap:8px;' +
+      'background:#FFFFFF;color:#102A33;font-family:"Segoe UI Variable Text","Segoe UI",system-ui,Arial,sans-serif;' +
+      'font-size:14px;font-weight:750;padding:10px 16px;border:2px solid #102A33;border-radius:999px;' +
+      'cursor:pointer;box-shadow:3px 3px 0 #102A33;user-select:none;-webkit-user-select:none;' +
       'white-space:nowrap;';
   }
 
@@ -86,9 +98,9 @@
     menu.id = MENU_ID;
     menu.style.cssText =
       'position:fixed;z-index:2147483647;min-width:220px;max-width:300px;' +
-      'background:#1B1E24;color:#fff;border:1px solid #2A2E37;border-radius:12px;' +
-      'box-shadow:0 8px 28px rgba(0,0,0,0.55);padding:6px;' +
-      'font-family:system-ui,Segoe UI,Arial,sans-serif;font-size:14px;';
+      'background:#FFFFFF;color:#102A33;border:2px solid #102A33;border-radius:16px;' +
+      'box-shadow:3px 3px 0 #102A33;padding:7px;' +
+      'font-family:"Segoe UI Variable Text","Segoe UI",system-ui,Arial,sans-serif;font-size:14px;';
     var r = pill.getBoundingClientRect();
     menu.style.top = Math.min(window.innerHeight - 40, r.bottom + 8) + 'px';
     menu.style.right = Math.max(8, window.innerWidth - r.right) + 'px';
@@ -100,9 +112,11 @@
       var b = document.createElement('button');
       b.textContent = action.label;
       b.style.cssText =
-        'flex:1;background:#2A2E37;color:#fff;border:1px solid #3A3F4C;' +
-        'padding:8px 4px;border-radius:8px;cursor:pointer;font-size:13px;' +
-        'font-weight:700;font-family:inherit;white-space:nowrap;';
+        'flex:1;background:#E9F5F9;color:#102A33;border:2px solid #102A33;' +
+        'padding:8px 4px;border-radius:12px;cursor:pointer;font-size:13px;' +
+        'font-weight:750;font-family:inherit;white-space:nowrap;';
+      b.addEventListener('mouseenter', function () { b.style.background = '#FFC531'; });
+      b.addEventListener('mouseleave', function () { b.style.background = '#E9F5F9'; });
       b.addEventListener('click', function () {
         closeMenu();
         if (!triggerWebAction(action)) {
@@ -117,8 +131,8 @@
     collapseBtn.textContent = '—';
     collapseBtn.title = 'Lipat';
     collapseBtn.style.cssText =
-      'background:transparent;color:#9AA0AE;border:1px solid #3A3F4C;' +
-      'padding:8px 10px;border-radius:8px;cursor:pointer;font-size:13px;font-family:inherit;';
+      'background:#FFFFFF;color:#4A6572;border:2px solid #102A33;' +
+      'padding:8px 10px;border-radius:12px;cursor:pointer;font-size:13px;font-family:inherit;';
     collapseBtn.addEventListener('click', closeMenu);
     quickRow.appendChild(collapseBtn);
     menu.appendChild(quickRow);
@@ -127,11 +141,11 @@
       var b = document.createElement('button');
       b.textContent = label;
       b.style.cssText =
-        'display:block;width:100%;text-align:left;background:transparent;color:#fff;border:0;' +
-        'padding:10px 12px;border-radius:8px;cursor:pointer;font-size:14px;' +
-        (bold ? 'font-weight:700;' : '') +
+        'display:block;width:100%;text-align:left;background:transparent;color:#102A33;border:0;' +
+        'padding:10px 12px;border-radius:10px;cursor:pointer;font-size:14px;' +
+        (bold ? 'font-weight:800;background:#FFF4D6;box-shadow:inset 4px 0 0 #FFC531;' : '') +
         'font-family:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
-      b.addEventListener('mouseenter', function () { b.style.background = '#2A2E37'; });
+      b.addEventListener('mouseenter', function () { b.style.background = '#FFC531'; });
       b.addEventListener('mouseleave', function () { b.style.background = 'transparent'; });
       b.addEventListener('click', function () { closeMenu(); onClick(); });
       menu.appendChild(b);
@@ -150,10 +164,10 @@
         }, a.slotId === current);
       });
       var sep = document.createElement('div');
-      sep.style.cssText = 'height:1px;background:#2A2E37;margin:6px 4px;';
+      sep.style.cssText = 'height:2px;background:#D8EEF2;margin:6px 4px;';
       menu.appendChild(sep);
       item('Menu utama', function () { bridge.openDashboard(); });
-      item('＋ Tambah akun', function () { bridge.requestAddAccount(); });
+      item('+ Tambah akun', function () { bridge.requestAddAccount(); });
     }).catch(function () {
       item('Menu utama', function () { bridge.openDashboard(); });
     });
@@ -175,7 +189,8 @@
       if (me && me.name && me.name !== currentName) {
         currentName = me.name;
         var pill = document.getElementById(PILL_ID);
-        if (pill) pill.textContent = currentName + ' ▾';
+        var nameEl = pill && pill.querySelector('[data-muse-account-name]');
+        if (nameEl) nameEl.textContent = currentName;
       }
     }).catch(function () {});
   }

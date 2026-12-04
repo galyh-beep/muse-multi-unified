@@ -87,19 +87,19 @@ fun AddAccountSheet(
                 singleLine = true,
                 label = { Text("Nama / Label Akun") },
                 placeholder = { Text("Contoh: Muse 1, Studio A", color = MuseColors.TextMuted) },
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(20.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = MuseColors.Teal,
-                    unfocusedBorderColor = MuseColors.BorderStrong,
+                    focusedBorderColor = MuseColors.Ink,
+                    unfocusedBorderColor = MuseColors.Ink,
                     focusedContainerColor = MuseColors.SurfaceWhite,
                     unfocusedContainerColor = MuseColors.SurfaceWhite,
                     focusedTextColor = MuseColors.Ink,
                     unfocusedTextColor = MuseColors.Ink,
-                    focusedLabelColor = MuseColors.Teal,
+                    focusedLabelColor = MuseColors.Ink,
                     unfocusedLabelColor = MuseColors.TextSecondary,
-                    cursorColor = MuseColors.Teal
+                    cursorColor = MuseColors.Ink
                 ),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().hardShadow(cornerRadius = 20.dp)
             )
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -118,12 +118,12 @@ fun AddAccountSheet(
                         Box(
                             modifier = Modifier
                                 .size(44.dp)
-                                .clip(CircleShape)
-                                .background(preset.color.copy(alpha = if (isSelected) 0.28f else 0.16f))
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(preset.color)
                                 .border(
-                                    width = if (isSelected) 2.5.dp else 1.dp,
-                                    color = if (isSelected) MuseColors.Ink else MuseColors.BorderSubtle,
-                                    shape = CircleShape
+                                    width = 2.dp,
+                                    color = MuseColors.Ink,
+                                    shape = RoundedCornerShape(14.dp)
                                 )
                                 .clickable(role = Role.RadioButton) {
                                     selectedAccent = preset
@@ -134,15 +134,8 @@ fun AddAccountSheet(
                                 Icon(
                                     imageVector = Icons.Rounded.Check,
                                     contentDescription = preset.label,
-                                    tint = MuseColors.Ink,
+                                    tint = Color.White,
                                     modifier = Modifier.size(18.dp)
-                                )
-                            } else {
-                                Box(
-                                    modifier = Modifier
-                                        .size(16.dp)
-                                        .clip(CircleShape)
-                                        .background(preset.color)
                                 )
                             }
                         }
@@ -151,9 +144,9 @@ fun AddAccountSheet(
             }
 
             Surface(
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(20.dp),
                 color = MuseColors.TealBg,
-                border = BorderStroke(1.dp, MuseColors.TealSoft)
+                border = BorderStroke(2.dp, MuseColors.Ink)
             ) {
                 Row(
                     modifier = Modifier
@@ -181,12 +174,12 @@ fun AddAccountSheet(
                 enabled = trimmedLabel.isNotEmpty(),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .hardShadow(cornerRadius = 14.dp)
                     .height(52.dp),
-                shape = CircleShape,
-                border = BorderStroke(2.dp, MuseColors.Ink),
+                shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = MuseColors.Yellow,
-                    contentColor = MuseColors.Ink,
+                    containerColor = MuseColors.Ink,
+                    contentColor = Color.White,
                     disabledContainerColor = MuseColors.SurfaceSand,
                     disabledContentColor = MuseColors.TextMuted
                 )

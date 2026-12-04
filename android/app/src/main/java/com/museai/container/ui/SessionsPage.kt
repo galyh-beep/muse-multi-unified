@@ -82,9 +82,9 @@ fun SessionsPage(
         }
 
         item(key = "ram_summary", contentType = "summary") {
-            BentoCard(
-                shape = RoundedCornerShape(24.dp),
-                containerColor = MuseColors.LavenderBg,
+            MuseCard(
+                shape = RoundedCornerShape(20.dp),
+                containerColor = MuseColors.SurfaceWhite,
                 borderColor = MuseColors.LavenderSoft,
                 shadowElevation = 0.dp
             ) {
@@ -106,7 +106,7 @@ fun SessionsPage(
                             Box(
                                 modifier = Modifier
                                     .size(34.dp)
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(RoundedCornerShape(14.dp))
                                     .background(Color.White.copy(alpha = 0.85f)),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -136,7 +136,7 @@ fun SessionsPage(
                                 onClick = onCloseAllWarmTabs,
                                 shape = CircleShape,
                                 color = MuseColors.Yellow,
-                                border = BorderStroke(1.5.dp, MuseColors.Ink)
+                                border = BorderStroke(2.dp, MuseColors.Ink)
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -170,10 +170,10 @@ fun SessionsPage(
 
         if (warmAccounts.isEmpty()) {
             item(key = "no_warm", contentType = "empty") {
-                BentoCard(
-                    shape = RoundedCornerShape(22.dp),
+                MuseCard(
+                    shape = RoundedCornerShape(20.dp),
                     containerColor = MuseColors.SurfaceWhite,
-                    borderColor = MuseColors.BorderSubtle,
+                    borderColor = MuseColors.Ink,
                     shadowElevation = 0.dp
                 ) {
                     Text(
@@ -190,8 +190,8 @@ fun SessionsPage(
                 key = { "warm_${it.id}" },
                 contentType = { "warm_card" }
             ) { account ->
-                BentoCard(
-                    shape = RoundedCornerShape(22.dp),
+                MuseCard(
+                    shape = RoundedCornerShape(20.dp),
                     containerColor = MuseColors.SurfaceWhite,
                     borderColor = account.accentColor,
                     borderWidth = 1.5.dp,
@@ -207,13 +207,13 @@ fun SessionsPage(
                         Box(
                             modifier = Modifier
                                 .size(38.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(14.dp))
                                 .background(account.accentColor.copy(alpha = 0.16f)),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = account.initials,
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                                 color = account.accentColor
                             )
                         }
@@ -258,7 +258,7 @@ fun SessionsPage(
                             onClick = { onCloseWarmTab(account) },
                             shape = CircleShape,
                             color = MuseColors.PinkBg,
-                            border = BorderStroke(1.dp, MuseColors.PinkSoft)
+                            border = BorderStroke(2.dp, MuseColors.Ink)
                         ) {
                             Box(
                                 modifier = Modifier.size(34.dp),
@@ -306,9 +306,9 @@ fun SessionsPage(
 
         if (cookieAccounts.isEmpty()) {
             item(key = "no_cookies", contentType = "empty") {
-                BentoCard(
-                    shape = RoundedCornerShape(22.dp),
-                    containerColor = MuseColors.TealBg,
+                MuseCard(
+                    shape = RoundedCornerShape(20.dp),
+                    containerColor = MuseColors.SurfaceWhite,
                     borderColor = MuseColors.TealSoft,
                     shadowElevation = 0.dp
                 ) {
@@ -339,10 +339,10 @@ fun SessionsPage(
                 key = { "cookie_${it.id}" },
                 contentType = { "cookie_card" }
             ) { account ->
-                BentoCard(
-                    shape = RoundedCornerShape(22.dp),
+                MuseCard(
+                    shape = RoundedCornerShape(20.dp),
                     containerColor = MuseColors.SurfaceWhite,
-                    borderColor = MuseColors.BorderSubtle,
+                    borderColor = MuseColors.Ink,
                     shadowElevation = 0.dp
                 ) {
                     Row(
@@ -355,7 +355,7 @@ fun SessionsPage(
                         Box(
                             modifier = Modifier
                                 .size(38.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(14.dp))
                                 .background(MuseColors.TealBg),
                             contentAlignment = Alignment.Center
                         ) {
@@ -388,7 +388,7 @@ fun SessionsPage(
                             onClick = { onResetSession(account) },
                             shape = CircleShape,
                             color = MuseColors.OrangeBg,
-                            border = BorderStroke(1.dp, MuseColors.OrangeSoft)
+                            border = BorderStroke(2.dp, MuseColors.Ink)
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -414,9 +414,9 @@ fun SessionsPage(
         }
 
         item(key = "isolation_badge", contentType = "footer_info") {
-            BentoCard(
-                shape = RoundedCornerShape(22.dp),
-                containerColor = MuseColors.TealBg,
+            MuseCard(
+                shape = RoundedCornerShape(20.dp),
+                containerColor = MuseColors.SurfaceWhite,
                 borderColor = MuseColors.TealSoft,
                 shadowElevation = 0.dp
             ) {

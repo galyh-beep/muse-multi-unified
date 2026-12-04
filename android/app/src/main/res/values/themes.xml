@@ -4,9 +4,9 @@
         <item name="android:windowBackground">@color/canvas_bg</item>
         <item name="android:statusBarColor">@color/teal_header</item>
         <item name="android:navigationBarColor">@color/canvas_bg</item>
-        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightStatusBar">true</item>
     </style>
 
-    <color name="canvas_bg">#FAF4DF</color>
-    <color name="teal_header">#2A7566</color>
+    <color name="canvas_bg">#E9F5F9</color>
+    <color name="teal_header">#E9F5F9</color>
 </resources>

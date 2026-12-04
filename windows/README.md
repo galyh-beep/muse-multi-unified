@@ -26,10 +26,10 @@ Ambil installer terbaru di halaman Releases:
 
 **[Halaman Releases](https://github.com/galyh-beep/muse-multi-unified/releases)**
 
-Versi kode saat ini **v2.2.0**. Nama file hasil build-nya:
+Versi kode saat ini **v2.3.0**. Nama file hasil build-nya:
 
-- **Installer (disarankan):** `Muse Multi-Account-v2.2.0-windows-x64.exe`
-- **Portable (tanpa instal):** `Muse Multi-Account-v2.2.0-windows-x64.zip` — ekstrak lalu jalankan `Muse Multi-Account.exe`
+- **Installer (disarankan):** `Muse Multi-Account-v2.3.0-windows-x64.exe`
+- **Portable (tanpa instal):** `Muse Multi-Account-v2.3.0-windows-x64.zip` — ekstrak lalu jalankan `Muse Multi-Account.exe`
 
 Cara pasang (installer):
 
@@ -41,6 +41,21 @@ Cara pasang (installer):
 4. Ikuti wizard instalasi seperti aplikasi biasa.
 
 Syarat: Windows 10 / 11 64-bit.
+
+## Yang baru di v2.3.0
+
+- **Tema cerah baru**: tampilan dashboard, Monitor/Sesi, modal, menu
+  kartu, floating switcher, dan quick-bar diganti ke gaya playful
+  neo-brutalist ringan — latar langit pucat dengan gelombang lembut,
+  outline tinta navy, hard shadow tanpa blur, sudut membulat, serta
+  warna solid jenuh (biru, teal, sky, oranye, kuning, mint).
+- **Kartu akun lebih segar**: aksen warna akun, avatar tile inisial,
+  chip status pill beroutline, bar kuota tebal membulat, pencarian
+  dengan tile ikon kuning, dan tab pill dengan status aktif kuning.
+  Indeks warna akun lama dipertahankan, jadi pilihan warna tersimpan
+  tidak berubah.
+- Ini perubahan visual saja; fitur, data akun, sesi login, dan
+  perilaku aplikasi tidak berubah.
 
 ## Yang baru di v2.2.0
 
@@ -154,7 +169,7 @@ dari "belum terbaca" sampai sync pertama berhasil.
   jadi cookie akun satu tidak menimpa akun lain.
 - **Menu utama mulai kosong.** Tidak ada akun bawaan — semua akun
   ditambah sendiri.
-- **Tambah akun sampai 10.** Klik "＋ Tambah akun Muse", ketik
+- **Tambah akun sampai 10.** Klik "+ Tambah akun Muse", ketik
   nama, lalu login seperti biasa di halaman Muse.
 - **Nama akun bebas.** Nama ditulis sendiri saat tambah akun, dan
   bisa diubah kapan saja dengan klik-kanan kartu akun di menu utama.
@@ -204,7 +219,7 @@ dari "belum terbaca" sampai sync pertama berhasil.
 
 ### Tambah akun
 
-1. Di menu utama, klik **"＋ Tambah akun Muse"**.
+1. Di menu utama, klik **"+ Tambah akun Muse"**.
 2. Ketik nama akunnya (bebas, misal Dhy) lalu klik
    **"Tambah & buka"**.
 3. Login ke Muse seperti biasa di halaman yang terbuka.

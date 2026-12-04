@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Muse Multi-Account — Windows (Electron) v2.2.0 (unified).
+ * Muse Multi-Account — Windows (Electron) v2.3.0 (unified).
  *
  * Port Android v0.22 (Kotlin) ke Windows. Satu akun = satu BrowserWindow
  * dengan session partition sendiri (persist:acc-01 s.d. persist:acc-10),
@@ -133,7 +133,7 @@ function createDashboardWindow() {
     minWidth: 860,
     minHeight: 620,
     title: 'Muse Multi-Account',
-    backgroundColor: '#0F1014',
+    backgroundColor: '#E9F5F9',
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload-dashboard.js'),
@@ -179,7 +179,7 @@ function openAccount(slotId, opts = {}) {
     minWidth: 900,
     minHeight: 600,
     title: `${name} — Muse Multi-Account`,
-    backgroundColor: '#0F1014',
+    backgroundColor: '#E9F5F9',
     autoHideMenuBar: true,
     webPreferences: {
       partition: `persist:${slotId}`,

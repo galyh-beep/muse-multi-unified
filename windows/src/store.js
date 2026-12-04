@@ -29,9 +29,12 @@ const SLOTS = Array.from({ length: 10 }, (_, i) => ({
   defaultName: `Akun ${i + 1}`,
 }));
 
-/** 5 warna avatar — sama dengan colors.xml Android. */
-const AVATAR_COLORS = ['#6C8CFF', '#2BB3A3', '#E8A33D', '#E05D7A', '#9B7BFF'];
-const COLOR_NAMES = ['Biru', 'Teal', 'Oranye', 'Merah muda', 'Ungu'];
+/**
+ * 5 aksen akun tema cerah v2.3.0 (warna solid jenuh).
+ * Indeks dipertahankan dari palet lama agar colorIndex tersimpan tetap valid.
+ */
+const AVATAR_COLORS = ['#1D7FB8', '#2BB3A3', '#F2542D', '#FFC531', '#5ED6C5'];
+const COLOR_NAMES = ['Biru', 'Teal', 'Oranye', 'Kuning', 'Mint'];
 
 function todayString() {
   const d = new Date();

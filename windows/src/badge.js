@@ -14,8 +14,8 @@ function badgeImage(count) {
   const fontSize = label.length > 2 ? 20 : 28;
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64">` +
-    `<circle cx="32" cy="32" r="30" fill="#FF453A"/>` +
-    `<text x="32" y="41" font-family="Segoe UI, Arial, sans-serif" font-size="${fontSize}" font-weight="bold" fill="#ffffff" text-anchor="middle">${label}</text>` +
+    `<circle cx="32" cy="32" r="28" fill="#F2542D" stroke="#102A33" stroke-width="4"/>` +
+    `<text x="32" y="41" font-family="Segoe UI, Arial, sans-serif" font-size="${fontSize}" font-weight="bold" fill="#FFFFFF" text-anchor="middle">${label}</text>` +
     `</svg>`;
   return nativeImage.createFromDataURL(
     'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg),

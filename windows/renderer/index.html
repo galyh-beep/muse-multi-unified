@@ -11,8 +11,9 @@
   <header class="header">
     <div class="logo">M</div>
     <div class="titles">
-      <h1>Muse</h1>
-      <p>Multi-Account</p>
+      <p class="eyebrow">Ruang akun Muse</p>
+      <h1>Muse Multi</h1>
+      <p class="subtitle">Banyak akun, satu ruang kerja</p>
     </div>
   </header>
 
@@ -34,12 +35,21 @@
 
   <section id="tab-akun">
     <h2 class="section">AKUN SAYA</h2>
-    <input id="account-search" class="account-search" type="search"
-      placeholder="Cari akun (nama, companion, atau email)…"
-      aria-label="Cari akun">
+    <div class="search-wrap">
+      <span class="search-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"
+          stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="11" cy="11" r="6.5"></circle>
+          <path d="m16 16 4.5 4.5"></path>
+        </svg>
+      </span>
+      <input id="account-search" class="account-search" type="search"
+        placeholder="Cari akun (nama, companion, atau email)…"
+        aria-label="Cari akun">
+    </div>
     <div id="filter-row" class="filter-row"></div>
     <div id="account-list"></div>
-    <button id="add-btn" class="btn btn-accent btn-block">＋ Tambah akun Muse</button>
+    <button id="add-btn" class="btn btn-accent btn-block">+ Tambah akun Muse</button>
     <div class="backup-row">
       <button id="backup-btn" class="btn btn-card">Backup akun</button>
       <button id="restore-btn" class="btn btn-card">Restore akun</button>

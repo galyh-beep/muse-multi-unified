@@ -491,14 +491,14 @@ class MainActivity : ComponentActivity() {
     @Suppress("DEPRECATION")
     private fun configureSystemBars(isHome: Boolean) {
         if (isHome) {
-            window.statusBarColor = 0xFF2A7566.toInt()
-            window.navigationBarColor = 0xFFFAF4DF.toInt()
+            window.statusBarColor = 0xFFE9F5F9.toInt()
+            window.navigationBarColor = 0xFFE9F5F9.toInt()
             WindowCompat.getInsetsController(window, window.decorView).apply {
-                isAppearanceLightStatusBars = false
+                isAppearanceLightStatusBars = true
                 isAppearanceLightNavigationBars = true
             }
         } else {
-            val obsidian = 0xFF060A07.toInt()
+            val obsidian = 0xFF0C2029.toInt()
             window.statusBarColor = obsidian
             window.navigationBarColor = obsidian
             WindowCompat.getInsetsController(window, window.decorView).apply {

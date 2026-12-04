@@ -76,7 +76,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -187,15 +186,6 @@ fun AccountSwitcherScreen(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .background(
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                MuseColors.CanvasBg.copy(alpha = 0.88f),
-                                MuseColors.CanvasBg
-                            )
-                        )
-                    )
                     .navigationBarsPadding()
                     .padding(horizontal = 14.dp, vertical = 10.dp)
             ) {
@@ -216,10 +206,10 @@ fun AccountSwitcherScreen(
                     if (selectedHomeTab == HomeTab.ACCOUNTS) {
                         Surface(
                             onClick = onAddAccountClick,
-                            shape = CircleShape,
+                            shape = RoundedCornerShape(14.dp),
                             color = MuseColors.Yellow,
                             border = BorderStroke(2.dp, MuseColors.Ink),
-                            shadowElevation = 4.dp
+                            modifier = Modifier.hardShadow(cornerRadius = 14.dp)
                         ) {
                             Row(
                                 modifier = Modifier
@@ -236,7 +226,7 @@ fun AccountSwitcherScreen(
                                 )
                                 Text(
                                     text = "Tambah",
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                                     color = MuseColors.Ink,
                                     maxLines = 1
                                 )
@@ -380,9 +370,9 @@ private fun AccountsPage(
 
         item(key = "update_section", contentType = "update_section") {
             Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(14.dp),
                 color = MuseColors.SurfaceWhite,
-                border = BorderStroke(1.dp, MuseColors.BorderSubtle),
+                border = BorderStroke(2.dp, MuseColors.Ink),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -397,7 +387,7 @@ private fun AccountsPage(
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Text(
-                            text = "Muse Multi v2.2.0",
+                            text = "Muse Multi v2.3.0",
                             style = MaterialTheme.typography.labelLarge,
                             color = MuseColors.Ink,
                             maxLines = 1
@@ -430,9 +420,9 @@ private fun AccountsPage(
 
         item(key = "backup_section", contentType = "backup_section") {
             Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(14.dp),
                 color = MuseColors.SurfaceWhite,
-                border = BorderStroke(1.dp, MuseColors.BorderSubtle),
+                border = BorderStroke(2.dp, MuseColors.Ink),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -459,9 +449,10 @@ private fun AccountsPage(
                     ) {
                         Surface(
                             onClick = onBackupClick,
-                            shape = RoundedCornerShape(12.dp),
-                            color = MuseColors.Teal,
-                            modifier = Modifier.weight(1f)
+                            shape = RoundedCornerShape(14.dp),
+                            color = MuseColors.Ink,
+                            border = BorderStroke(2.dp, MuseColors.Ink),
+                            modifier = Modifier.weight(1f).hardShadow(cornerRadius = 14.dp)
                         ) {
                             Row(
                                 modifier = Modifier
@@ -480,7 +471,7 @@ private fun AccountsPage(
                                 Text(
                                     text = "Backup",
                                     style = MaterialTheme.typography.labelLarge.copy(
-                                        fontWeight = FontWeight.ExtraBold
+                                        fontWeight = FontWeight.SemiBold
                                     ),
                                     color = Color.White
                                 )
@@ -488,9 +479,9 @@ private fun AccountsPage(
                         }
                         Surface(
                             onClick = onRestoreClick,
-                            shape = RoundedCornerShape(12.dp),
-                            color = MuseColors.Yellow,
-                            border = BorderStroke(1.dp, MuseColors.Ink),
+                            shape = RoundedCornerShape(14.dp),
+                            color = MuseColors.SurfaceWhite,
+                            border = BorderStroke(2.dp, MuseColors.Ink),
                             modifier = Modifier.weight(1f)
                         ) {
                             Row(
@@ -510,7 +501,7 @@ private fun AccountsPage(
                                 Text(
                                     text = "Restore",
                                     style = MaterialTheme.typography.labelLarge.copy(
-                                        fontWeight = FontWeight.ExtraBold
+                                        fontWeight = FontWeight.SemiBold
                                     ),
                                     color = MuseColors.Ink
                                 )
@@ -536,7 +527,7 @@ private fun AccountsPage(
                     Surface(
                         shape = CircleShape,
                         color = MuseColors.SurfaceWhite,
-                        border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+                        border = BorderStroke(2.dp, MuseColors.Ink)
                     ) {
                         Text(
                             text = "${filteredAccounts.size}/${accounts.size} profil",
@@ -550,15 +541,25 @@ private fun AccountsPage(
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().hardShadow(cornerRadius = 20.dp),
                     singleLine = true,
                     placeholder = { Text("Cari nama, nama terdeteksi, atau email…") },
                     leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Rounded.Search,
-                            contentDescription = "Cari akun",
-                            tint = MuseColors.TextMuted
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MuseColors.Yellow)
+                                .border(2.dp, MuseColors.Ink, RoundedCornerShape(12.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = "Cari akun",
+                                tint = MuseColors.Ink,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     },
                     trailingIcon = if (searchQuery.isNotEmpty()) {
                         {
@@ -573,12 +574,12 @@ private fun AccountsPage(
                     } else {
                         null
                     },
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(20.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedContainerColor = MuseColors.SurfaceWhite,
                         unfocusedContainerColor = MuseColors.SurfaceWhite,
-                        focusedBorderColor = MuseColors.Teal,
-                        unfocusedBorderColor = MuseColors.BorderSubtle,
+                        focusedBorderColor = MuseColors.Ink,
+                        unfocusedBorderColor = MuseColors.Ink,
                         focusedTextColor = MuseColors.Ink,
                         unfocusedTextColor = MuseColors.Ink
                     )
@@ -638,10 +639,10 @@ private fun MobileFloatingNavDock(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(30.dp),
-        color = MuseColors.Ink,
-        shadowElevation = 6.dp
+        modifier = modifier.hardShadow(cornerRadius = 28.dp),
+        shape = RoundedCornerShape(28.dp),
+        color = MuseColors.SurfaceWhite,
+        border = BorderStroke(2.dp, MuseColors.Ink)
     ) {
         Row(
             modifier = Modifier
@@ -684,12 +685,16 @@ private fun MobileNavDockItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val contentColor = if (selected) MuseColors.Ink else Color(0xFFCFCBB8)
+    val contentColor = if (selected) MuseColors.Ink else MuseColors.TextMuted
     Box(
         modifier = modifier
-            .height(48.dp)
+            .height(50.dp)
             .clip(RoundedCornerShape(24.dp))
-            .background(if (selected) MuseColors.CanvasBg else Color.Transparent)
+            .background(if (selected) MuseColors.Yellow else Color.Transparent)
+            .then(
+                if (selected) Modifier.border(2.dp, MuseColors.Ink, RoundedCornerShape(24.dp))
+                else Modifier
+            )
             .clickable(onClick = onClick)
             .padding(horizontal = 4.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center
@@ -710,7 +715,8 @@ private fun MobileNavDockItem(
                         modifier = Modifier
                             .offset(x = 10.dp, y = (-4).dp)
                             .clip(CircleShape)
-                            .background(MuseColors.Yellow)
+                            .background(MuseColors.Orange)
+                            .border(1.5.dp, MuseColors.Ink, CircleShape)
                             .padding(horizontal = 4.dp, vertical = 1.dp)
                     ) {
                         Text(
@@ -718,9 +724,9 @@ private fun MobileNavDockItem(
                             style = MaterialTheme.typography.labelMedium.copy(
                                 fontSize = 8.sp,
                                 lineHeight = 9.sp,
-                                fontWeight = FontWeight.ExtraBold
+                                fontWeight = FontWeight.SemiBold
                             ),
-                            color = MuseColors.Ink,
+                            color = Color.White,
                             maxLines = 1
                         )
                     }
@@ -730,7 +736,7 @@ private fun MobileNavDockItem(
                 text = label,
                 style = MaterialTheme.typography.labelMedium.copy(
                     fontSize = 10.sp,
-                    fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Bold
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Bold
                 ),
                 color = contentColor,
                 maxLines = 1
@@ -747,173 +753,109 @@ internal fun MonitorHeaderBlock(
     telemetry: HomeTelemetry,
     onRefresh: () -> Unit
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "live_pulse")
-    val pulseAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.45f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1000, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pulse_alpha"
-    )
+    // Header sapaan besar bold, status titik warna + teks,
+    // tombol ikon lingkaran putih outline + hard shadow.
+    val (statusDot, statusText) = when {
+        telemetry.isProbing -> MuseColors.Yellow to "Menguji koneksi"
+        telemetry.museOnline == true -> MuseColors.Teal to "Online"
+        telemetry.museOnline == false -> MuseColors.DangerRed to "Offline"
+        else -> MuseColors.TextMuted to "Siap"
+    }
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp),
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = eyebrow,
                 style = MaterialTheme.typography.labelMedium.copy(
-                    letterSpacing = 0.7.sp,
-                    fontWeight = FontWeight.ExtraBold
+                    letterSpacing = 1.4.sp,
+                    fontWeight = FontWeight.SemiBold
                 ),
                 color = MuseColors.TextSecondary
             )
-            Surface(
-                shape = CircleShape,
-                color = MuseColors.YellowSoft
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(statusDot)
+                )
+                Text(
+                    text = if (telemetry.isProbing) {
+                        "SYNC"
+                    } else {
+                        "LIVE ${telemetry.lastUpdatedText}"
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MuseColors.TextSecondary,
+                    maxLines = 1
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.displaySmall,
+                    color = MuseColors.Ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
                 Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .graphicsLayer { alpha = pulseAlpha }
-                            .clip(CircleShape)
-                            .background(MuseColors.TealDeep)
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MuseColors.TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = if (telemetry.isProbing) "SYNC..." else "LIVE • ${telemetry.lastUpdatedText}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MuseColors.YellowInk,
+                        text = "· $statusText",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = statusDot,
                         maxLines = 1
                     )
                 }
             }
-        }
 
-        Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = MuseColors.Teal,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(28.dp))
+            Surface(
+                onClick = onRefresh,
+                shape = CircleShape,
+                color = MuseColors.SurfaceWhite,
+                border = BorderStroke(2.dp, MuseColors.Ink),
+                modifier = Modifier.hardShadow(cornerRadius = 24.dp)
             ) {
                 Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .offset(x = 34.dp, y = (-42).dp)
-                        .size(125.dp)
-                        .clip(CircleShape)
-                        .background(MuseColors.Yellow)
-                )
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .offset(x = (-74).dp, y = 56.dp)
-                        .size(104.dp)
-                        .clip(CircleShape)
-                        .background(MuseColors.Pink)
-                )
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 18.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    modifier = Modifier.size(48.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MuseColors.CanvasBg,
-                        modifier = Modifier.size(46.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.Hub,
-                                contentDescription = null,
-                                tint = MuseColors.Teal,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
-                    }
-
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = title,
-                                style = MaterialTheme.typography.headlineSmall,
-                                color = Color.White,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-
-                            val (statusBg, statusTextColor, statusText) = when {
-                                telemetry.isProbing -> Triple(MuseColors.YellowSoft, MuseColors.YellowInk, "Uji")
-                                telemetry.museOnline == true -> Triple(MuseColors.TealBg, MuseColors.TealInk, "Online")
-                                telemetry.museOnline == false -> Triple(MuseColors.PinkSoft, MuseColors.PinkDeep, "Offline")
-                                else -> Triple(MuseColors.SurfaceSand, MuseColors.Ink, "Siap")
-                            }
-                            Surface(
-                                shape = CircleShape,
-                                color = statusBg
-                            ) {
-                                Text(
-                                    text = statusText,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = statusTextColor,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                )
-                            }
-                        }
-
-                        Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFFE3F3EE),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    Surface(
-                        onClick = onRefresh,
-                        shape = CircleShape,
-                        color = MuseColors.Yellow,
-                        border = BorderStroke(2.dp, MuseColors.Ink)
-                    ) {
-                        Box(
-                            modifier = Modifier.size(40.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Refresh,
-                                contentDescription = "Segarkan telemetri",
-                                tint = MuseColors.Ink,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = "Segarkan telemetri",
+                        tint = MuseColors.Ink,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
             }
         }
+
     }
 }
 
@@ -926,8 +868,9 @@ private fun DarkPillFilterDock(
     onFilterSelected: (AccountFilter) -> Unit
 ) {
     Surface(
-        shape = CircleShape,
-        color = MuseColors.Ink,
+        shape = RoundedCornerShape(14.dp),
+        color = MuseColors.SurfaceWhite,
+        border = BorderStroke(2.dp, MuseColors.Ink),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -948,8 +891,9 @@ private fun DarkPillFilterDock(
                     modifier = Modifier
                         .weight(1f)
                         .height(38.dp)
-                        .clip(CircleShape)
-                        .background(if (selected) MuseColors.CanvasBg else Color.Transparent)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (selected) MuseColors.Yellow else Color.Transparent)
+                        .then(if (selected) Modifier.border(2.dp, MuseColors.Ink, RoundedCornerShape(12.dp)) else Modifier)
                         .clickable { onFilterSelected(filter) },
                     contentAlignment = Alignment.Center
                 ) {
@@ -960,19 +904,19 @@ private fun DarkPillFilterDock(
                         Text(
                             text = filter.label,
                             style = MaterialTheme.typography.labelLarge.copy(
-                                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.SemiBold
                             ),
-                            color = if (selected) MuseColors.Ink else Color(0xFFE8E4D2),
+                            color = if (selected) MuseColors.Ink else MuseColors.TextSecondary,
                             maxLines = 1
                         )
                         Surface(
                             shape = CircleShape,
-                            color = if (selected) MuseColors.Yellow else Color.White.copy(alpha = 0.16f)
+                            color = if (selected) MuseColors.Ink else MuseColors.SurfaceSand
                         ) {
                             Text(
                                 text = "$count",
                                 style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.sp),
-                                color = if (selected) MuseColors.Ink else Color(0xFFF4F0DE),
+                                color = if (selected) Color.White else MuseColors.TextSecondary,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }
@@ -1004,40 +948,37 @@ private fun AccountProfileCard(
     var menuExpanded by remember { mutableStateOf(false) }
     val usageRatio = (account.openCount.toFloat() / maxOpens.coerceAtLeast(1)).coerceIn(0.06f, 1f)
 
-    BentoCard(
+    MuseCard(
         onClick = onOpen,
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(20.dp),
         containerColor = MuseColors.SurfaceWhite,
-        borderColor = if (isWarmInRam) account.accentColor else MuseColors.BorderSubtle,
-        borderWidth = if (isWarmInRam) 1.5.dp else 1.dp,
+        borderColor = MuseColors.Ink,
+        borderWidth = 2.dp,
         shadowElevation = 0.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
         Column {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 15.dp, end = 6.dp, top = 14.dp, bottom = 10.dp),
+                    .padding(start = 14.dp, end = 6.dp, top = 14.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Box(contentAlignment = Alignment.TopEnd) {
                     Box(
                         modifier = Modifier
-                            .size(48.dp)
+                            .size(52.dp)
                             .clip(RoundedCornerShape(16.dp))
-                            .background(account.accentColor.copy(alpha = 0.16f))
-                            .border(
-                                width = 1.5.dp,
-                                color = account.accentColor.copy(alpha = 0.55f),
-                                shape = RoundedCornerShape(16.dp)
-                            ),
+                            .background(account.accentColor)
+                            .border(2.dp, MuseColors.Ink, RoundedCornerShape(16.dp)),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = account.initials,
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                            color = account.accentColor
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = Color.White
                         )
                     }
                     if (isWarmInRam) {
@@ -1061,7 +1002,8 @@ private fun AccountProfileCard(
                         text = account.label,
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontSize = 17.sp,
-                            fontWeight = FontWeight.ExtraBold
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = (-0.2).sp
                         ),
                         color = MuseColors.Ink,
                         maxLines = 1,
@@ -1085,7 +1027,7 @@ private fun AccountProfileCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(12.dp))
                             .clickable(enabled = validEmail.isNotEmpty()) {
                                 clipboardManager.setText(AnnotatedString(validEmail))
                                 Toast.makeText(
@@ -1151,7 +1093,7 @@ private fun AccountProfileCard(
                         // Badge kartu ditekan untuk akun yang dibisukan.
                         if (!account.muted && account.unreadCount > 0) {
                             CompactTagPill(
-                                text = "✉ ${account.unreadCount} pesan",
+                                text = "${account.unreadCount} pesan baru",
                                 bg = MuseColors.PinkBg,
                                 fg = MuseColors.PinkDeep
                             )
@@ -1197,7 +1139,7 @@ private fun AccountProfileCard(
                             "Pin ${account.label} ke atas"
                         },
                         tint = if (account.pinned) {
-                            MuseColors.Teal
+                            MuseColors.Orange
                         } else {
                             MuseColors.TextMuted
                         },
@@ -1358,8 +1300,9 @@ private fun AccountProfileCard(
             }
 
             Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MuseColors.CanvasBg.copy(alpha = 0.65f),
+                shape = RoundedCornerShape(14.dp),
+                color = MuseColors.CanvasBg,
+                border = BorderStroke(2.dp, MuseColors.Ink),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp)
@@ -1427,9 +1370,10 @@ private fun AccountProfileCard(
 
                     Surface(
                         onClick = onOpen,
-                        shape = CircleShape,
-                        color = if (isWarmInRam) MuseColors.Yellow else MuseColors.Teal,
-                        border = if (isWarmInRam) BorderStroke(1.5.dp, MuseColors.Ink) else null
+                        shape = RoundedCornerShape(14.dp),
+                        color = MuseColors.Ink,
+                        border = BorderStroke(2.dp, MuseColors.Ink),
+                        modifier = Modifier.hardShadow(cornerRadius = 14.dp)
                     ) {
                         Row(
                             modifier = Modifier
@@ -1441,13 +1385,13 @@ private fun AccountProfileCard(
                             Text(
                                 text = "Buka",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = if (isWarmInRam) MuseColors.Ink else Color.White,
+                                color = Color.White,
                                 maxLines = 1
                             )
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
                                 contentDescription = "Buka ${account.label}",
-                                tint = if (isWarmInRam) MuseColors.Ink else Color.White,
+                                tint = Color.White,
                                 modifier = Modifier.size(15.dp)
                             )
                         }
@@ -1458,7 +1402,7 @@ private fun AccountProfileCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(4.dp)
+                    .height(8.dp)
                     .background(MuseColors.SurfaceSand)
             ) {
                 Box(
@@ -1468,6 +1412,7 @@ private fun AccountProfileCard(
                         .background(account.accentColor)
                 )
             }
+        }
         }
     }
 }
@@ -1479,9 +1424,9 @@ private fun AccountUsageQuotaSection(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(14.dp),
         color = MuseColors.TealBg.copy(alpha = 0.55f),
-        border = BorderStroke(1.dp, MuseColors.BorderSubtle)
+        border = BorderStroke(2.dp, MuseColors.Ink)
     ) {
         Column(
             modifier = Modifier
@@ -1500,7 +1445,7 @@ private fun AccountUsageQuotaSection(
                 ) {
                     Text(
                         text = "Kuota Token",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = MuseColors.TealInk
                     )
                     if (quota.planName.isNotEmpty()) {
@@ -1594,9 +1539,10 @@ private fun QuotaBarRow(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(6.dp)
+                .height(12.dp)
                 .clip(CircleShape)
                 .background(MuseColors.SurfaceWhite)
+                .border(1.5.dp, MuseColors.Ink, CircleShape)
         ) {
             Box(
                 modifier = Modifier
@@ -1617,7 +1563,8 @@ private fun StatusBadge(status: AccountStatus) {
     }
     Surface(
         shape = CircleShape,
-        color = bg
+        color = bg,
+        border = BorderStroke(1.5.dp, MuseColors.Ink)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -1647,7 +1594,7 @@ private fun VmStatePill(
     sessionExpired: Boolean
 ) {
     if (sessionExpired) {
-        Surface(shape = CircleShape, color = MuseColors.DangerRed.copy(alpha = 0.14f)) {
+        Surface(shape = CircleShape, color = MuseColors.PinkBg, border = BorderStroke(1.5.dp, MuseColors.Ink)) {
             Row(
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1681,7 +1628,7 @@ private fun VmStatePill(
         else -> Triple(MuseColors.YellowBg, MuseColors.YellowInk, MuseColors.Yellow)
     }
 
-    Surface(shape = CircleShape, color = bg) {
+    Surface(shape = CircleShape, color = bg, border = BorderStroke(1.5.dp, MuseColors.Ink)) {
         Row(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1712,7 +1659,8 @@ private fun CompactTagPill(
 ) {
     Surface(
         shape = CircleShape,
-        color = bg
+        color = bg,
+        border = BorderStroke(1.5.dp, MuseColors.Ink)
     ) {
         Text(
             text = text,
@@ -1732,10 +1680,10 @@ private fun EmptyAccountsCard(
     onClearSearch: () -> Unit = {},
     onAddClick: () -> Unit
 ) {
-    BentoCard(
+    MuseCard(
         modifier = Modifier.fillMaxWidth(),
         containerColor = MuseColors.SurfaceWhite,
-        borderColor = MuseColors.BorderSubtle,
+        borderColor = MuseColors.Ink,
         shadowElevation = 0.dp
     ) {
         Column(
@@ -1831,8 +1779,8 @@ private fun EditEmailDialog(
                         )
                     },
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = MuseColors.Teal,
-                        unfocusedBorderColor = MuseColors.BorderStrong,
+                        focusedBorderColor = MuseColors.Ink,
+                        unfocusedBorderColor = MuseColors.Ink,
                         focusedTextColor = MuseColors.Ink,
                         unfocusedTextColor = MuseColors.Ink,
                         focusedLabelColor = MuseColors.Teal,
@@ -1885,12 +1833,12 @@ private fun AccentColorDialog(
                     Box(
                         modifier = Modifier
                             .size(44.dp)
-                            .clip(CircleShape)
-                            .background(preset.color.copy(alpha = if (isSelected) 0.28f else 0.16f))
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(preset.color)
                             .border(
-                                width = if (isSelected) 2.5.dp else 1.dp,
-                                color = if (isSelected) MuseColors.Ink else MuseColors.BorderSubtle,
-                                shape = CircleShape
+                                width = 2.dp,
+                                color = MuseColors.Ink,
+                                shape = RoundedCornerShape(14.dp)
                             )
                             .clickable { onSelect(preset.id) },
                         contentAlignment = Alignment.Center
@@ -1899,7 +1847,7 @@ private fun AccentColorDialog(
                             Icon(
                                 imageVector = Icons.Rounded.Check,
                                 contentDescription = preset.label,
-                                tint = MuseColors.Ink,
+                                tint = Color.White,
                                 modifier = Modifier.size(18.dp)
                             )
                         } else {
@@ -1949,8 +1897,8 @@ private fun RenameAccountDialog(
                 singleLine = true,
                 label = { Text("Label Akun") },
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = MuseColors.Teal,
-                    unfocusedBorderColor = MuseColors.BorderStrong,
+                    focusedBorderColor = MuseColors.Ink,
+                    unfocusedBorderColor = MuseColors.Ink,
                     focusedTextColor = MuseColors.Ink,
                     unfocusedTextColor = MuseColors.Ink,
                     focusedLabelColor = MuseColors.Teal,
