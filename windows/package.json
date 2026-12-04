@@ -55,5 +55,5 @@
     "start": "electron .",
     "test": "node --test tests/email.test.js tests/ops.test.js tests/account-list.test.js tests/backup.test.js"
   },
-  "version": "2.3.0"
+  "version": "2.3.1"
 }

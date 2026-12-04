@@ -100,7 +100,7 @@ object MuseColors {
 }
 
 private val MuseLightColorScheme = lightColorScheme(
-    primary = MuseColors.Ink,
+    primary = MuseColors.Blue,
     onPrimary = Color.White,
     primaryContainer = MuseColors.Yellow,
     onPrimaryContainer = MuseColors.Ink,

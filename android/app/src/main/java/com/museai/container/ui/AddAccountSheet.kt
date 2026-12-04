@@ -174,11 +174,11 @@ fun AddAccountSheet(
                 enabled = trimmedLabel.isNotEmpty(),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .hardShadow(cornerRadius = 14.dp)
                     .height(52.dp),
                 shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(2.dp, MuseColors.Ink),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = MuseColors.Ink,
+                    containerColor = MuseColors.Blue,
                     contentColor = Color.White,
                     disabledContainerColor = MuseColors.SurfaceSand,
                     disabledContentColor = MuseColors.TextMuted

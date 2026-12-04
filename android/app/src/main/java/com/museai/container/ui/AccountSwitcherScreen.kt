@@ -387,7 +387,7 @@ private fun AccountsPage(
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Text(
-                            text = "Muse Multi v2.3.0",
+                            text = "Muse Multi v2.3.1",
                             style = MaterialTheme.typography.labelLarge,
                             color = MuseColors.Ink,
                             maxLines = 1
@@ -450,9 +450,9 @@ private fun AccountsPage(
                         Surface(
                             onClick = onBackupClick,
                             shape = RoundedCornerShape(14.dp),
-                            color = MuseColors.Ink,
+                            color = MuseColors.Blue,
                             border = BorderStroke(2.dp, MuseColors.Ink),
-                            modifier = Modifier.weight(1f).hardShadow(cornerRadius = 14.dp)
+                            modifier = Modifier.weight(1f)
                         ) {
                             Row(
                                 modifier = Modifier
@@ -1371,9 +1371,8 @@ private fun AccountProfileCard(
                     Surface(
                         onClick = onOpen,
                         shape = RoundedCornerShape(14.dp),
-                        color = MuseColors.Ink,
-                        border = BorderStroke(2.dp, MuseColors.Ink),
-                        modifier = Modifier.hardShadow(cornerRadius = 14.dp)
+                        color = MuseColors.Blue,
+                        border = BorderStroke(2.dp, MuseColors.Ink)
                     ) {
                         Row(
                             modifier = Modifier
