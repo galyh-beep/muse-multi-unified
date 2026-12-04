@@ -374,7 +374,7 @@ private fun AccountsPage(
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Text(
-                            text = "Muse Multi v2.0.0",
+                            text = "Muse Multi v2.0.1",
                             style = MaterialTheme.typography.labelLarge,
                             color = MuseColors.Ink,
                             maxLines = 1

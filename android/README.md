@@ -2,7 +2,7 @@
 
 **Muse Multi Unified** (`com.museai.container`) adalah aplikasi Android native (Kotlin + Jetpack Compose) yang berfungsi sebagai *container multi-akun* untuk `https://muse.ai`, dengan isolasi sesi penuh per profil melalui `androidx.webkit` (`ProfileStore` & `WebViewCompat.setProfile`). UI memakai gaya **Neo-Bento**. Versi 2.0.0 menyatukan fitur aplikasi Windows v1.2.0 dan Android v0.29 (`com.masdien.musemulti`) ke basis Android v1.3.1 ini.
 
-> **Versi saat ini:** `v2.0.0` (`versionCode 6`)
+> **Versi saat ini:** `v2.0.1` (`versionCode 7`)
 >
 > **Catatan package:** package aplikasi ini `com.museai.container` berbeda dari Android v0.29 (`com.masdien.musemulti`) dan mekanisme profilnya juga berbeda (`ProfileStore` vs data-directory suffix). Sesi/login lama dari v0.29 **tidak otomatis pindah** — akun perlu ditambahkan dan login ulang di aplikasi ini.
 

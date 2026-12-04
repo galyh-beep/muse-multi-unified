@@ -763,18 +763,71 @@ class MuseWebViewManager {
                 } catch (e) {}
                 return '';
               }
+              function scanStructured() {
+                try {
+                  var nodes = document.querySelectorAll(
+                    'script#__NEXT_DATA__, script[type="application/json"], ' +
+                    'script[type="application/ld+json"], meta[content*="@"]'
+                  );
+                  for (var i = 0; i < nodes.length; i++) {
+                    var raw = nodes[i].textContent ||
+                      (nodes[i].getAttribute ? nodes[i].getAttribute('content') || '' : '');
+                    if (!raw || raw.indexOf('@') === -1) continue;
+                    var re = /\\?"(emailAddress|userEmail|accountEmail|email)\\?"\s*:\s*\\?"([^"\\]+@[^\s"\\]+)\\?"/gi;
+                    var m;
+                    while ((m = re.exec(raw)) !== null) {
+                      var key = String(m[1] || '').toLowerCase();
+                      var before = raw.slice(Math.max(0, m.index - 400), m.index);
+                      var accountContext =
+                        key === 'useremail' || key === 'accountemail' ||
+                        /(user|account|profile|identity|session|auth|viewer|currentUser)/i.test(before);
+                      if (!accountContext) continue;
+                      var email = extractFromText(m[2]);
+                      if (email) return email;
+                    }
+                  }
+                  // Data RSC Next.js sering berada di script inline biasa
+                  // sebagai string ter-escape. Batasi pada potongan yang
+                  // jelas menyebut konteks akun/sesi, bukan isi chat.
+                  var scripts = document.querySelectorAll('script:not([src])');
+                  for (var s = 0; s < scripts.length; s++) {
+                    var text = scripts[s].textContent || '';
+                    if (!text || text.indexOf('@') === -1) continue;
+                    if (!/(currentUser|viewer|account|profile|identity|session)/i.test(text)) continue;
+                    var sre = /\\?"(emailAddress|userEmail|accountEmail|email)\\?"\s*:\s*\\?"([^"\\]+@[^\s"\\]+)\\?"/gi;
+                    var sm;
+                    while ((sm = sre.exec(text)) !== null) {
+                      var sBefore = text.slice(Math.max(0, sm.index - 400), sm.index);
+                      if (!/(user|account|profile|identity|session|auth|viewer|currentUser)/i.test(sBefore) &&
+                          !/(useremail|accountemail)/i.test(sm[1])) continue;
+                      var sEmail = extractFromText(sm[2]);
+                      if (sEmail) return sEmail;
+                    }
+                  }
+                } catch (e) {}
+                return '';
+              }
               function scanDom() {
                 try {
                   var selectors = [
                     '[role="dialog"]',
                     '[role="menu"]',
+                    'aside',
+                    'nav',
+                    'header',
                     '[data-testid*="identity"]',
                     '[data-testid*="profile"]',
                     '[data-testid*="account"]',
+                    '[data-testid*="settings"]',
+                    '[class*="settings" i]',
+                    '[class*="profile" i]',
+                    '[class*="account" i]',
                     '[aria-label*="profile" i]',
                     '[aria-label*="account" i]',
                     '[aria-label*="akun" i]',
-                    '[title*="@"]'
+                    '[title*="@"]',
+                    '[data-email*="@"]',
+                    '[data-user-email*="@"]'
                   ];
                   var seen = [];
                   for (var s = 0; s < selectors.length; s++) {
@@ -788,7 +841,9 @@ class MuseWebViewManager {
                       var text = [
                         el.innerText || '',
                         el.getAttribute ? el.getAttribute('title') || '' : '',
-                        el.getAttribute ? el.getAttribute('aria-label') || '' : ''
+                        el.getAttribute ? el.getAttribute('aria-label') || '' : '',
+                        el.getAttribute ? el.getAttribute('data-email') || '' : '',
+                        el.getAttribute ? el.getAttribute('data-user-email') || '' : ''
                       ].join('\n');
                       if (s < 2 &&
                           !/(e-?mail|account|akun|profile|profil|settings|pengaturan|usage|subscription|langganan)/i.test(text)) {
@@ -802,7 +857,7 @@ class MuseWebViewManager {
                 return '';
               }
               function scan() {
-                var email = scanDom() ||
+                var email = scanStructured() || scanDom() ||
                   scanStorage(typeof localStorage !== 'undefined' ? localStorage : null) ||
                   scanStorage(typeof sessionStorage !== 'undefined' ? sessionStorage : null);
                 if (!email || email.toLowerCase() === lastSent.toLowerCase()) return false;
@@ -1001,6 +1056,7 @@ class MuseWebViewManager {
                   if (jsonPart.charAt(0) !== '{') continue;
                   try {
                     var parsed = JSON.parse(jsonPart);
+                    if (parsed) emitEmailFromObject(parsed, 0, false);
                     if (parsed && parsed.subscription) {
                       return parseSubscriptionObject(parsed.subscription);
                     }
@@ -1093,6 +1149,35 @@ class MuseWebViewManager {
                 return true;
               }
 
+              function emitEmailFromObject(obj, depth, accountContext) {
+                if (!obj || typeof obj !== 'object' || depth > 6) return false;
+                var keys = Object.keys(obj);
+                for (var i = 0; i < keys.length; i++) {
+                  var key = keys[i];
+                  var value = obj[key];
+                  var keyLower = String(key).toLowerCase();
+                  var childContext = accountContext ||
+                    /(user|account|profile|identity|session|auth|viewer)/i.test(key);
+                  if (typeof value === 'string' &&
+                      (keyLower === 'email' || keyLower === 'emailaddress' ||
+                       keyLower === 'useremail' || keyLower === 'accountemail') &&
+                      (childContext || keyLower !== 'email')) {
+                    var email = value.trim().toLowerCase();
+                    if (/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(email) &&
+                        window.MuseContainerBridge &&
+                        window.MuseContainerBridge.onEmailDetected) {
+                      window.MuseContainerBridge.onEmailDetected(email);
+                      return true;
+                    }
+                  }
+                  if (value && typeof value === 'object' &&
+                      emitEmailFromObject(value, depth + 1, childContext)) {
+                    return true;
+                  }
+                }
+                return false;
+              }
+
               async function resolveSubscriptionActionId() {
                 if (window.__museSubActionId) return window.__museSubActionId;
                 try {
@@ -1165,6 +1250,7 @@ class MuseWebViewManager {
                     if (url && url.indexOf('/api/session') !== -1) {
                       var sClone = res.clone();
                       sClone.json().then(function(sData) {
+                        emitEmailFromObject(sData, 0, true);
                         if (window.MuseContainerBridge && window.MuseContainerBridge.onSessionStatus) {
                           window.MuseContainerBridge.onSessionStatus(
                             sData && (sData.vm_state || sData.status) ? String(sData.vm_state || sData.status) : '',
