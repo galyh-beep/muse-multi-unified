@@ -38,6 +38,7 @@ import android.widget.Toast
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
@@ -47,9 +48,11 @@ import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.QueryStats
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.AlertDialog
@@ -107,6 +110,7 @@ fun AccountSwitcherScreen(
     onCloseAllWarmTabs: () -> Unit,
     onSetManualEmail: (MuseAccount, String) -> Unit = { _, _ -> },
     onToggleMute: (MuseAccount) -> Unit = {},
+    onTogglePin: (MuseAccount) -> Unit = {},
     onAccentSelected: (MuseAccount, String) -> Unit = { _, _ -> },
     updateStatusText: String = "",
     isCheckingUpdate: Boolean = false,
@@ -143,6 +147,7 @@ fun AccountSwitcherScreen(
                         onDelete = { deletingAccount = it },
                         onEditEmail = { editingEmailAccount = it },
                         onToggleMute = onToggleMute,
+                        onTogglePin = onTogglePin,
                         onPickColor = { coloringAccount = it },
                         updateStatusText = updateStatusText,
                         isCheckingUpdate = isCheckingUpdate,
@@ -315,6 +320,7 @@ private fun AccountsPage(
     onDelete: (MuseAccount) -> Unit,
     onEditEmail: (MuseAccount) -> Unit = {},
     onToggleMute: (MuseAccount) -> Unit = {},
+    onTogglePin: (MuseAccount) -> Unit = {},
     onPickColor: (MuseAccount) -> Unit = {},
     updateStatusText: String = "",
     isCheckingUpdate: Boolean = false,
@@ -325,12 +331,21 @@ private fun AccountsPage(
     val newCount = remember(accounts) { accounts.count { it.status == AccountStatus.NEW } }
     val maxOpens = remember(accounts) { accounts.maxOfOrNull { it.openCount }?.coerceAtLeast(1) ?: 1 }
 
-    val filteredAccounts = remember(accounts, selectedFilter) {
-        when (selectedFilter) {
-            AccountFilter.ALL -> accounts
-            AccountFilter.ACTIVE -> accounts.filter { it.status == AccountStatus.ACTIVE }
-            AccountFilter.NEW -> accounts.filter { it.status == AccountStatus.NEW }
-        }
+    var searchQuery by remember { mutableStateOf("") }
+    val filteredAccounts = remember(accounts, selectedFilter, searchQuery) {
+        val query = searchQuery.trim().lowercase(Locale.ROOT)
+        accounts.filter { account ->
+            val matchesFilter = when (selectedFilter) {
+                AccountFilter.ALL -> true
+                AccountFilter.ACTIVE -> account.status == AccountStatus.ACTIVE
+                AccountFilter.NEW -> account.status == AccountStatus.NEW
+            }
+            val matchesSearch = query.isEmpty() ||
+                account.label.lowercase(Locale.ROOT).contains(query) ||
+                account.detectedName?.lowercase(Locale.ROOT)?.contains(query) == true ||
+                account.email.lowercase(Locale.ROOT).contains(query)
+            matchesFilter && matchesSearch
+        }.sortedByDescending { it.pinned }
     }
 
     LazyColumn(
@@ -374,7 +389,7 @@ private fun AccountsPage(
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Text(
-                            text = "Muse Multi v2.0.1",
+                            text = "Muse Multi v2.1.0",
                             style = MaterialTheme.typography.labelLarge,
                             color = MuseColors.Ink,
                             maxLines = 1
@@ -431,6 +446,43 @@ private fun AccountsPage(
                     }
                 }
 
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    placeholder = { Text("Cari nama, nama terdeteksi, atau email…") },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = "Cari akun",
+                            tint = MuseColors.TextMuted
+                        )
+                    },
+                    trailingIcon = if (searchQuery.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Hapus pencarian",
+                                    tint = MuseColors.TextMuted
+                                )
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                    shape = RoundedCornerShape(16.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MuseColors.SurfaceWhite,
+                        unfocusedContainerColor = MuseColors.SurfaceWhite,
+                        focusedBorderColor = MuseColors.Teal,
+                        unfocusedBorderColor = MuseColors.BorderSubtle,
+                        focusedTextColor = MuseColors.Ink,
+                        unfocusedTextColor = MuseColors.Ink
+                    )
+                )
+
                 DarkPillFilterDock(
                     selectedFilter = selectedFilter,
                     allCount = accounts.size,
@@ -445,6 +497,8 @@ private fun AccountsPage(
             item(key = "empty_state", contentType = "empty_state") {
                 EmptyAccountsCard(
                     isFiltered = selectedFilter != AccountFilter.ALL,
+                    searchQuery = searchQuery.trim(),
+                    onClearSearch = { searchQuery = "" },
                     onAddClick = onAddAccountClick
                 )
             }
@@ -465,6 +519,7 @@ private fun AccountsPage(
                     onDelete = { onDelete(account) },
                     onEditEmail = { onEditEmail(account) },
                     onToggleMute = { onToggleMute(account) },
+                    onTogglePin = { onTogglePin(account) },
                     onPickColor = { onPickColor(account) }
                 )
             }
@@ -840,6 +895,7 @@ private fun AccountProfileCard(
     onDelete: () -> Unit,
     onEditEmail: () -> Unit = {},
     onToggleMute: () -> Unit = {},
+    onTogglePin: () -> Unit = {},
     onPickColor: () -> Unit = {}
 ) {
     val clipboardManager = LocalClipboardManager.current
@@ -975,6 +1031,14 @@ private fun AccountProfileCard(
                     ) {
                         StatusBadge(status = account.status)
 
+                        if (account.pinned) {
+                            CompactTagPill(
+                                text = "Ter-pin",
+                                bg = MuseColors.YellowBg,
+                                fg = MuseColors.YellowInk
+                            )
+                        }
+
                         if (account.muted) {
                             CompactTagPill(
                                 text = "Dibisukan",
@@ -1021,6 +1085,27 @@ private fun AccountProfileCard(
                             )
                         }
                     }
+                }
+
+                IconButton(onClick = onTogglePin) {
+                    Icon(
+                        imageVector = Icons.Rounded.PushPin,
+                        contentDescription = if (account.pinned) {
+                            "Lepas pin ${account.label}"
+                        } else {
+                            "Pin ${account.label} ke atas"
+                        },
+                        tint = if (account.pinned) {
+                            MuseColors.Teal
+                        } else {
+                            MuseColors.TextMuted
+                        },
+                        modifier = Modifier
+                            .size(20.dp)
+                            .graphicsLayer {
+                                rotationZ = if (account.pinned) 0f else 45f
+                            }
+                    )
                 }
 
                 Box {
@@ -1104,6 +1189,29 @@ private fun AccountProfileCard(
                             onClick = {
                                 menuExpanded = false
                                 onToggleMute()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    if (account.pinned) "Lepas Pin" else "Pin ke Atas",
+                                    color = MuseColors.Ink
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.PushPin,
+                                    contentDescription = null,
+                                    tint = if (account.pinned) {
+                                        MuseColors.Teal
+                                    } else {
+                                        MuseColors.TextSecondary
+                                    }
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onTogglePin()
                             }
                         )
                         DropdownMenuItem(
@@ -1519,6 +1627,8 @@ private fun CompactTagPill(
 @Composable
 private fun EmptyAccountsCard(
     isFiltered: Boolean,
+    searchQuery: String = "",
+    onClearSearch: () -> Unit = {},
     onAddClick: () -> Unit
 ) {
     BentoCard(
@@ -1535,13 +1645,19 @@ private fun EmptyAccountsCard(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
-                text = if (isFiltered) "Tidak ada profil pada filter ini" else "Belum ada akun Muse AI",
+                text = when {
+                    searchQuery.isNotEmpty() -> "Tidak ada akun yang cocok"
+                    isFiltered -> "Tidak ada profil pada filter ini"
+                    else -> "Belum ada akun Muse AI"
+                },
                 style = MaterialTheme.typography.titleMedium,
                 color = MuseColors.Ink,
                 textAlign = TextAlign.Center
             )
             Text(
-                text = if (isFiltered) {
+                text = if (searchQuery.isNotEmpty()) {
+                    "Tidak ada akun yang cocok dengan \"$searchQuery\". Coba kata kunci lain atau hapus pencarian."
+                } else if (isFiltered) {
                     "Coba pilih filter Semua atau tambahkan profil baru."
                 } else {
                     "Tambahkan profil pertama untuk mulai login ke muse.ai dengan sesi terisolasi."
@@ -1550,7 +1666,16 @@ private fun EmptyAccountsCard(
                 color = MuseColors.TextSecondary,
                 textAlign = TextAlign.Center
             )
-            if (!isFiltered) {
+            if (searchQuery.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(6.dp))
+                TextButton(onClick = onClearSearch) {
+                    Text(
+                        text = "Hapus pencarian",
+                        color = MuseColors.Teal,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            } else if (!isFiltered) {
                 Spacer(modifier = Modifier.height(6.dp))
                 TextButton(onClick = onAddClick) {
                     Text(

@@ -12,16 +12,24 @@ jendela Muse biasa cuma bisa satu akun:
 begitu login akun kedua, akun pertama ketendang. Aplikasi ini
 menyelesaikan masalah itu di Windows.
 
+## Kapasitas akun
+
+**Maksimal 10 akun.** Aplikasi menyediakan 10 slot akun
+(`persist:acc-01` s.d. `persist:acc-10`), dan tiap slot punya
+sesi login/cookie sendiri yang tidak saling menimpa. Akun
+ke-11 tidak bisa ditambahkan sebelum salah satu akun yang ada
+dihapus (menghapus akun ikut menghapus sesi login slot itu).
+
 ## Download
 
 Ambil installer terbaru di halaman Releases:
 
 **[Halaman Releases](https://github.com/galyh-beep/muse-multi-unified/releases)**
 
-Versi kode saat ini **v2.0.0**. Nama file hasil build-nya:
+Versi kode saat ini **v2.1.0**. Nama file hasil build-nya:
 
-- **Installer (disarankan):** `Muse Multi-Account-v2.0.0-windows-x64.exe`
-- **Portable (tanpa instal):** `Muse Multi-Account-v2.0.0-windows-x64.zip` — ekstrak lalu jalankan `Muse Multi-Account.exe`
+- **Installer (disarankan):** `Muse Multi-Account-v2.1.0-windows-x64.exe`
+- **Portable (tanpa instal):** `Muse Multi-Account-v2.1.0-windows-x64.zip` — ekstrak lalu jalankan `Muse Multi-Account.exe`
 
 Cara pasang (installer):
 
@@ -33,6 +41,17 @@ Cara pasang (installer):
 4. Ikuti wizard instalasi seperti aplikasi biasa.
 
 Syarat: Windows 10 / 11 64-bit.
+
+## Yang baru di v2.1.0
+
+- **Cari akun**: kolom pencarian di dashboard memfilter kartu
+  berdasarkan nama akun, nama companion terdeteksi, atau email
+  (tidak peka huruf besar/kecil), dan bisa digabung dengan
+  filter status Semua / Aktif / Perlu login / Baru.
+- **Pin card akun**: tombol 📌 di tiap kartu untuk mem-pin akun
+  ke paling atas dashboard (indikator "Ter-pin" + border oranye).
+  Pin tersimpan persisten dan tetap di atas saat pencarian/filter
+  aktif; klik lagi untuk melepas pin.
 
 ## Yang baru di v2.0.0 (unified)
 

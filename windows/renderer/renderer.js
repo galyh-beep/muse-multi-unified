@@ -18,6 +18,7 @@ let state = null;
 let toastTimer = null;
 let activeTab = 'akun';
 let activeFilter = 'semua';
+let searchQuery = '';
 let monitorData = null;
 let monitorLoading = false;
 
@@ -163,34 +164,29 @@ function render() {
     list.appendChild(empty);
     return;
   }
-  const visibleAccounts = activeFilter === 'semua'
-    ? state.accounts
-    : state.accounts.filter((a) => a.status === activeFilter);
+  // Pencarian (nama/companion/email) digabung filter status (v2.1.0).
+  const visibleAccounts = window.MuseAccountList.filterAccounts(state.accounts, {
+    status: activeFilter,
+    query: searchQuery,
+  });
   if (!visibleAccounts.length) {
-    list.appendChild(el('p', 'empty', 'Tidak ada akun dengan status ini.'));
+    list.appendChild(el('p', 'empty', searchQuery.trim()
+      ? `Tidak ada akun yang cocok dengan pencarian “${searchQuery.trim()}”.`
+      : 'Tidak ada akun dengan status ini.'));
     return;
   }
 
-  // Urutan kartu (Android): akun yang terakhir dibuka (AKTIF) dulu, lalu
-  // yang ada belum dibaca (paling banyak dulu), lalu berdasarkan terakhir dibuka.
+  // Urutan kartu: ter-pin paling atas, lalu akun yang terakhir dibuka
+  // (AKTIF), yang ada belum dibaca (paling banyak dulu), terakhir dibuka.
   const activeSlotId = state.accounts
     .filter((a) => a.stats.lastOpenedAt > 0)
     .sort((a, b) => b.stats.lastOpenedAt - a.stats.lastOpenedAt)[0]?.slotId;
-  const sorted = [...visibleAccounts].sort((a, b) => {
-    if ((a.slotId === activeSlotId) !== (b.slotId === activeSlotId)) {
-      return a.slotId === activeSlotId ? -1 : 1;
-    }
-    const au = a.stats.unread > 0;
-    const bu = b.stats.unread > 0;
-    if (au !== bu) return au ? -1 : 1;
-    if (a.stats.unread !== b.stats.unread) return b.stats.unread - a.stats.unread;
-    return b.stats.lastOpenedAt - a.stats.lastOpenedAt;
-  });
+  const sorted = window.MuseAccountList.sortAccounts(visibleAccounts, activeSlotId);
 
   for (const acc of sorted) {
     const stats = acc.stats;
     const card = document.createElement('div');
-    card.className = 'card';
+    card.className = 'card' + (stats.pinned ? ' card-pinned' : '');
 
     const top = document.createElement('div');
     top.className = 'card-top';
@@ -216,6 +212,24 @@ function render() {
       aktif.textContent = 'AKTIF';
       top.appendChild(aktif);
     }
+    if (stats.pinned) {
+      const pinPill = document.createElement('span');
+      pinPill.className = 'pill pill-pinned';
+      pinPill.textContent = '📌 Ter-pin';
+      top.appendChild(pinPill);
+    }
+    const pinBtn = document.createElement('button');
+    pinBtn.className = 'card-pin' + (stats.pinned ? ' card-pin-active' : '');
+    pinBtn.textContent = '📌';
+    pinBtn.title = stats.pinned ? 'Lepas pin akun ini' : 'Pin akun ini ke atas';
+    pinBtn.setAttribute('aria-label', pinBtn.title);
+    pinBtn.setAttribute('aria-pressed', stats.pinned ? 'true' : 'false');
+    pinBtn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      await window.museDashboard.setPinned(acc.slotId, !stats.pinned);
+      await refresh();
+    });
+    top.appendChild(pinBtn);
     const del = document.createElement('button');
     del.className = 'card-delete';
     del.textContent = '×';
@@ -693,6 +707,10 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
+$('account-search').addEventListener('input', (e) => {
+  searchQuery = e.target.value;
+  render();
+});
 $('add-btn').addEventListener('click', () => openModal('add'));
 $('modal-cancel').addEventListener('click', closeModal);
 $('modal-overlay').addEventListener('click', (e) => {

@@ -2,7 +2,7 @@
 
 **Muse Multi Unified** (`com.museai.container`) adalah aplikasi Android native (Kotlin + Jetpack Compose) yang berfungsi sebagai *container multi-akun* untuk `https://muse.ai`, dengan isolasi sesi penuh per profil melalui `androidx.webkit` (`ProfileStore` & `WebViewCompat.setProfile`). UI memakai gaya **Neo-Bento**. Versi 2.0.0 menyatukan fitur aplikasi Windows v1.2.0 dan Android v0.29 (`com.masdien.musemulti`) ke basis Android v1.3.1 ini.
 
-> **Versi saat ini:** `v2.0.1` (`versionCode 7`)
+> **Versi saat ini:** `v2.1.0` (`versionCode 8`)
 >
 > **Catatan package:** package aplikasi ini `com.museai.container` berbeda dari Android v0.29 (`com.masdien.musemulti`) dan mekanisme profilnya juga berbeda (`ProfileStore` vs data-directory suffix). Sesi/login lama dari v0.29 **tidak otomatis pindah** — akun perlu ditambahkan dan login ulang di aplikasi ini.
 
@@ -37,6 +37,8 @@
 - **Unduhan `blob:`/`data:`**: ditangkap lewat bridge injeksi lalu disimpan ke folder Downloads (MediaStore di Android 10+; folder Downloads khusus aplikasi di Android 8–9). Ukuran dibatasi 25 MB dan tipe MIME divalidasi (konten aktif seperti `text/html`/`image/svg+xml` ditolak). Unduhan HTTPS biasa tetap lewat `DownloadManager`; unduhan non-HTTPS ditolak.
 - **Badge launcher**: jalur standar Android — notifikasi ringkasan grup berprioritas rendah dengan jumlah unread akun yang tidak dibisukan; launcher yang mendukung (mis. One UI) menampilkan angkanya di ikon. Tanpa dependensi baru. Konsekuensinya notifikasi ringkasan tampil di shade selama masih ada unread. Membutuhkan izin `POST_NOTIFICATIONS` (Android 13+).
 - **Notifikasi lebih privat**: isi notifikasi generik (tanpa cuplikan pesan/email). Notifikasi approval kini dikirim saat jumlah approval naik (akun tidak sedang dibuka dan tidak dibisukan).
+- **Cari akun + pin card (v2.1.0)**: kolom pencarian di halaman Akun mencocokkan label, nama terdeteksi, dan email (case-insensitive) dan digabung dengan filter status aktif. Akun dapat di-pin lewat tombol pin pada kartu/menu kartu; akun ter-pin selalu tampil paling atas (termasuk saat pencarian/filter) dan status pin tersimpan persisten.
+- **Kapasitas akun**: tidak ada batas jumlah akun yang ditetapkan di kode — profil dapat ditambah tanpa batas tetap. Batas praktisnya adalah penyimpanan dan RAM perangkat (setiap profil menyimpan cookie/data WebView sendiri), dan aplikasi menjaga maks. 3 WebView hangat (*warm*) di RAM; profil lain tetap tersimpan dan dimuat lagi saat dibuka.
 - **Update checker**: URL API rilis terpusat di `AppConfig.RELEASES_API_URL` dan menunjuk GitHub Releases repo terpadu [`galyh-beep/muse-multi-unified`](https://github.com/galyh-beep/muse-multi-unified/releases).
 
 ### Limitasi yang diketahui

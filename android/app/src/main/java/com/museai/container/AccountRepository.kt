@@ -77,6 +77,7 @@ class AccountRepository(context: Context) {
                                 ?.takeIf { EmailLogic.validOrEmpty(obj.optString("email", "")).isNotEmpty() }
                                 ?: "",
                             muted = obj.optBoolean("muted", false),
+                            pinned = obj.optBoolean("pinned", false),
                             repliesToday = AccountStatsLogic.effectiveRepliesToday(
                                 repliesToday = obj.optInt("repliesToday", 0),
                                 repliesDateKey = obj.optString("repliesDate", ""),
@@ -152,6 +153,7 @@ class AccountRepository(context: Context) {
                         }
                     )
                     put("muted", account.muted)
+                    put("pinned", account.pinned)
                     put("repliesToday", account.repliesToday.coerceAtLeast(0))
                     put("repliesDate", account.repliesDate)
                     account.usageQuota?.let { quota ->

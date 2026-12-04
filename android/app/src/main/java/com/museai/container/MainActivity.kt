@@ -152,6 +152,7 @@ class MainActivity : ComponentActivity() {
                         onDeleteAccount = { target -> deleteAccount(target) },
                         onSetManualEmail = { target, email -> setManualEmail(target, email) },
                         onToggleMute = { target -> toggleMute(target) },
+                        onTogglePin = { target -> togglePin(target) },
                         onAccentSelected = { target, accentId -> changeAccent(target, accentId) },
                         updateStatusText = updateStatusText,
                         isCheckingUpdate = isCheckingUpdate,
@@ -511,6 +512,20 @@ class MainActivity : ComponentActivity() {
                 "Notifikasi ${account.label} dibisukan"
             } else {
                 "Notifikasi ${account.label} diaktifkan"
+            },
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+
+    private fun togglePin(account: MuseAccount) {
+        val nowPinned = accounts.firstOrNull { it.id == account.id }?.pinned != true
+        updateAccountField(account.id) { it.copy(pinned = nowPinned) }
+        Toast.makeText(
+            this,
+            if (nowPinned) {
+                "${account.label} di-pin ke atas"
+            } else {
+                "Pin ${account.label} dilepas"
             },
             Toast.LENGTH_SHORT
         ).show()

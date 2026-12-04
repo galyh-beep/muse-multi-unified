@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Muse Multi-Account — Windows (Electron) v2.0.0 (unified).
+ * Muse Multi-Account — Windows (Electron) v2.1.0 (unified).
  *
  * Port Android v0.22 (Kotlin) ke Windows. Satu akun = satu BrowserWindow
  * dengan session partition sendiri (persist:acc-01 s.d. persist:acc-10),
@@ -647,6 +647,11 @@ function registerIpc() {
   ipcMain.handle('dashboard-set-muted', (event, slotId, muted) => {
     store.setMuted(slotId, muted);
     refreshBadge();
+    broadcastState();
+    return { ok: true };
+  });
+  ipcMain.handle('dashboard-set-pinned', (event, slotId, pinned) => {
+    store.setPinned(slotId, pinned);
     broadcastState();
     return { ok: true };
   });

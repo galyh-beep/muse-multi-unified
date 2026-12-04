@@ -80,7 +80,9 @@ data class MuseAccount(
     /** Jumlah balasan terdeteksi hari ini (reset harian via repliesDate). */
     val repliesToday: Int = 0,
     /** Tanggal hitungan repliesToday, format yyyy-MM-dd. */
-    val repliesDate: String = ""
+    val repliesDate: String = "",
+    /** v2.1.0 — kartu ter-pin tampil paling atas di halaman Akun. */
+    val pinned: Boolean = false
 ) {
     val accentColor: Color
         get() = AccentPreset.fromId(accentId).color

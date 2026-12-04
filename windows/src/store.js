@@ -4,7 +4,7 @@
  *
  * Data disimpan di userData Windows (%APPDATA%\Muse Multi-Account):
  *   accounts.json       — daftar akun [{slotId, name}], mulai KOSONG (v0.9 Android)
- *   dashboard.json      — statistik per slot {unread|repliesToday|date|lastOpenedAt|muted|loggedIn|colorIndex|token|email}
+ *   dashboard.json      — statistik per slot {unread|repliesToday|date|lastOpenedAt|muted|pinned|loggedIn|colorIndex|token|email}
  *   update-check.json   — cache cek update terakhir
  *   pill-positions.json — posisi pill switch akun per slot (fraksi layar)
  *
@@ -45,6 +45,9 @@ function defaultStats() {
     date: '',
     lastOpenedAt: 0,
     muted: false,
+    // Pin card (v2.1.0): akun ter-pin tampil paling atas di
+    // dashboard. Data lama tanpa field ini = false (default).
+    pinned: false,
     // Default true seperti Android: akun yang sudah dipakai umumnya
     // masih login; dikoreksi saat sesi dibuka lagi.
     loggedIn: true,
@@ -205,6 +208,15 @@ class Store {
     const s = this.getStats(slotId);
     if (s.muted !== muted) {
       s.muted = muted;
+      this.saveStats(slotId, s);
+    }
+  }
+
+  setPinned(slotId, pinned) {
+    const s = this.getStats(slotId);
+    const value = !!pinned;
+    if (s.pinned !== value) {
+      s.pinned = value;
       this.saveStats(slotId, s);
     }
   }

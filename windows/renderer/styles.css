@@ -212,3 +212,21 @@ body {
   padding: 16px 18px; margin-bottom: 12px;
 }
 .session-card .card-actions .btn { flex: 1 1 90px; }
+
+/* ---- v2.1.0: cari akun + pin card ---- */
+.account-search {
+  width: 100%; background: #1B1E24; border: 1px solid #2A2E37;
+  border-radius: 12px; color: #fff; font-size: 15px; padding: 12px 14px;
+  font-family: inherit; outline: none; margin-bottom: 12px;
+}
+.account-search:focus { border-color: #6C8CFF; }
+.account-search::placeholder { color: #9AA0AE; }
+.card-pinned { border-color: #E8A33D; box-shadow: 0 0 0 1px rgba(232, 163, 61, 0.35); }
+.pill-pinned { background: #E8A33D; color: #1B1E24; }
+.card-pin {
+  background: none; border: 0; cursor: pointer; line-height: 1;
+  font-size: 16px; padding: 4px 0 4px 10px; opacity: 0.35;
+  filter: grayscale(1);
+}
+.card-pin:hover { opacity: 0.85; }
+.card-pin-active { opacity: 1; filter: none; }

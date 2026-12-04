@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('museDashboard', {
   deleteAccount: (slotId) => ipcRenderer.invoke('dashboard-delete-account', slotId),
   setColor: (slotId, index) => ipcRenderer.invoke('dashboard-set-color', slotId, index),
   setMuted: (slotId, muted) => ipcRenderer.invoke('dashboard-set-muted', slotId, muted),
+  setPinned: (slotId, pinned) => ipcRenderer.invoke('dashboard-set-pinned', slotId, pinned),
   setEmail: (slotId, email) => ipcRenderer.invoke('dashboard-set-email', slotId, email),
   openAccount: (slotId) => ipcRenderer.send('dashboard-open-account', slotId),
   checkToken: (slotId) => ipcRenderer.invoke('dashboard-check-token', slotId),

@@ -1,4 +1,4 @@
-# Muse Multi Unified v2.0.0
+# Muse Multi Unified v2.1.0
 
 Satu proyek terpadu untuk membuka banyak akun Muse (muse.ai) sekaligus — tiap akun login sendiri-sendiri dan sesinya tidak saling menimpa — untuk **Windows** dan **Android**.
 
@@ -9,6 +9,19 @@ Versi terpadu ini mengintegrasikan ulang fitur dari tiga sumber:
 3. **Android `muse-multi` v1.3.1** (Kotlin + Jetpack Compose) — isolasi profil WebView (`ProfileStore`), halaman Akun/Monitor/Sesi, telemetri, kuota Weekly + Additional otomatis, deteksi nama companion, notifikasi pesan masuk & approval, status VM/sesi kedaluwarsa, scheduled tasks (MUSE OPS), floating switcher + quick-bar Chats/Search/Settings.
 
 Fitur-fitur tersebut disatukan supaya saling mengisi: identitas akun (nama + email), kuota, status operasional (unread, approval, VM, scheduled tasks), dan pemantauan (Monitor/Sesi) tersedia di kedua platform sejauh masuk akal untuk platformnya. Rincian per fitur ada di [docs/FEATURE_MATRIX.md](docs/FEATURE_MATRIX.md).
+
+## Yang baru di v2.1.0
+
+- **Cari akun** di dashboard Windows dan Android berdasarkan nama akun, nama companion terdeteksi, atau email.
+- **Pin card akun** supaya akun favorit selalu tampil paling atas; status pin tersimpan.
+- Perbaikan deteksi email otomatis Android dari data terstruktur akun/sesi.
+
+## Kapasitas akun
+
+| Platform | Kapasitas akun |
+|---|---|
+| **Windows** | **Maksimal 10 akun** — tersedia 10 slot sesi terpisah (`persist:acc-01` s.d. `persist:acc-10`), masing-masing dengan jendela dan cookie sendiri. |
+| **Android** | **Tanpa batas jumlah tetap** — profil akun bisa ditambah sebanyak yang dibutuhkan; batas praktisnya adalah penyimpanan dan RAM perangkat. Agar tetap ringan, maksimal 3 WebView akun yang dipertahankan hangat di RAM sekaligus. |
 
 > Ini pembungkus web muse.ai, **bukan aplikasi resmi Muse**. Semua pembacaan data akun (email, nama, kuota, unread, approval, VM, scheduled tasks) bersifat *best-effort* dari sesi login akun itu sendiri; Muse tidak menyediakan API publik untuk data tersebut. Bila gagal terbaca, aplikasi menampilkan "belum terbaca"/waktu terakhir dicek — tidak ada angka tebakan.
 
