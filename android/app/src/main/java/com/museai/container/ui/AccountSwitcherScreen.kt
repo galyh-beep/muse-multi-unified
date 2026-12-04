@@ -387,7 +387,7 @@ private fun AccountsPage(
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Text(
-                            text = "Muse Multi v2.3.1",
+                            text = "Muse Multi v2.3.2",
                             style = MaterialTheme.typography.labelLarge,
                             color = MuseColors.Ink,
                             maxLines = 1
@@ -1099,7 +1099,7 @@ private fun AccountProfileCard(
                             )
                         }
 
-                        if (!account.muted && account.pendingApprovalsCount > 0) {
+                        if (!account.muted && (account.pendingApprovalsCount ?: 0) > 0) {
                             CompactTagPill(
                                 text = "${account.pendingApprovalsCount} approval",
                                 bg = MuseColors.YellowBg,
@@ -1618,7 +1618,14 @@ private fun VmStatePill(
     }
 
     val state = vmState?.trim()?.lowercase().orEmpty()
-    if (state.isEmpty()) return
+    if (state.isEmpty() || state == "unknown") {
+        CompactTagPill(
+            text = "VM belum terbaca",
+            bg = MuseColors.SurfaceSand,
+            fg = MuseColors.TextSecondary
+        )
+        return
+    }
 
     val (bg, fg, dot) = when (state) {
         "live", "running", "active" -> Triple(MuseColors.TealBg, MuseColors.TealInk, MuseColors.Teal)

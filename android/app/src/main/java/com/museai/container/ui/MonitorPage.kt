@@ -49,6 +49,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.museai.container.AccountStatsLogic
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 @Composable
@@ -869,12 +872,26 @@ private fun TelemetryTile(
 private fun AccountOpsSummaryCard(
     accounts: List<MuseAccount>
 ) {
-    val liveCount = remember(accounts) {
-        accounts.count { it.vmState?.trim()?.lowercase() in listOf("live", "running", "active") }
+    val vmSummary = remember(accounts) {
+        AccountStatsLogic.vmSummary(accounts.map { it.vmState })
     }
     val expiredCount = remember(accounts) { accounts.count { it.sessionExpired } }
     val totalUnread = remember(accounts) { accounts.sumOf { it.unreadCount } }
-    val totalApprovals = remember(accounts) { accounts.sumOf { it.pendingApprovalsCount } }
+    val approvalSummary = remember(accounts) {
+        AccountStatsLogic.approvalSummary(accounts.map { it.pendingApprovalsCount })
+    }
+    val latestOpsCheckedAt = remember(accounts) {
+        accounts.maxOfOrNull { it.opsCheckedAtEpochMs } ?: 0L
+    }
+    val opsCheckedText = remember(latestOpsCheckedAt) {
+        if (latestOpsCheckedAt > 0L) {
+            val formatted = SimpleDateFormat("dd MMM HH:mm", Locale("id", "ID"))
+                .format(Date(latestOpsCheckedAt))
+            "Ops terakhir dicek $formatted • hanya akun yang WebView-nya pernah terbuka yang terbaca"
+        } else {
+            "Ops belum pernah terbaca • buka akun agar status VM & panel approval diprobe"
+        }
+    }
     val accountsWithTasks = remember(accounts) { accounts.filter { it.scheduledTasks.isNotEmpty() } }
 
     MuseCard(
@@ -902,7 +919,7 @@ private fun AccountOpsSummaryCard(
                         color = MuseColors.TealInk
                     )
                     Text(
-                        text = "VM, pesan masuk & approval",
+                        text = "VM, balasan baru & approval",
                         style = MaterialTheme.typography.titleMedium,
                         color = MuseColors.Ink
                     )
@@ -925,13 +942,13 @@ private fun AccountOpsSummaryCard(
             ) {
                 HeaderMetaPill(
                     label = "VM Live",
-                    value = "$liveCount/${accounts.size}",
+                    value = AccountStatsLogic.formatVmValue(vmSummary, accounts.size),
                     valueBg = MuseColors.TealBg,
                     valueColor = MuseColors.TealInk,
                     modifier = Modifier.weight(1f)
                 )
                 HeaderMetaPill(
-                    label = "Unread",
+                    label = "Balasan baru",
                     value = "$totalUnread",
                     valueBg = if (totalUnread > 0) MuseColors.PinkSoft else MuseColors.SurfaceSand,
                     valueColor = if (totalUnread > 0) MuseColors.PinkDeep else MuseColors.Ink,
@@ -939,12 +956,18 @@ private fun AccountOpsSummaryCard(
                 )
                 HeaderMetaPill(
                     label = "Approval",
-                    value = "$totalApprovals",
-                    valueBg = if (totalApprovals > 0) MuseColors.YellowBg else MuseColors.SurfaceSand,
-                    valueColor = if (totalApprovals > 0) MuseColors.YellowInk else MuseColors.Ink,
+                    value = AccountStatsLogic.formatApprovalValue(approvalSummary, accounts.size),
+                    valueBg = if (approvalSummary.totalCount > 0) MuseColors.YellowBg else MuseColors.SurfaceSand,
+                    valueColor = if (approvalSummary.totalCount > 0) MuseColors.YellowInk else MuseColors.Ink,
                     modifier = Modifier.weight(1f)
                 )
             }
+
+            Text(
+                text = opsCheckedText,
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                color = MuseColors.TextMuted
+            )
 
             Text(
                 text = "JADWAL TUGAS TERKIRIM",
@@ -954,7 +977,15 @@ private fun AccountOpsSummaryCard(
 
             if (accountsWithTasks.isEmpty()) {
                 Text(
-                    text = "Belum ada tugas terjadwal terdeteksi dari akun Muse.",
+                    text = when {
+                        approvalSummary.knownCount == 0 ->
+                            "Jadwal tugas belum terbaca karena panel status akun belum terbaca."
+                        approvalSummary.knownCount < accounts.size ->
+                            "Belum ada tugas terjadwal terdeteksi dari " +
+                                "${approvalSummary.knownCount}/${accounts.size} akun yang panelnya terbaca."
+                        else ->
+                            "Belum ada tugas terjadwal terdeteksi dari akun Muse."
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MuseColors.TextSecondary
                 )

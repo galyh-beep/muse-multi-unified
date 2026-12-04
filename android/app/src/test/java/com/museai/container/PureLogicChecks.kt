@@ -108,6 +108,24 @@ fun main() {
     )
     check(AccountStatsLogic.totalUnreadUnmuted(emptyList()) == 0)
 
+    // --- Ops Monitor: unknown bukan nol (v2.3.2) ---
+    val vmNone = AccountStatsLogic.vmSummary(listOf(null, "unknown", ""))
+    check(vmNone.knownCount == 0 && vmNone.liveCount == 0)
+    check(AccountStatsLogic.formatVmValue(vmNone, 3) == "belum terbaca")
+    val vmPartial = AccountStatsLogic.vmSummary(listOf("live", "sleeping", "unknown"))
+    check(vmPartial.knownCount == 2 && vmPartial.liveCount == 1)
+    check(AccountStatsLogic.formatVmValue(vmPartial, 3) == "1/2 terbaca")
+    val vmFull = AccountStatsLogic.vmSummary(listOf("running", "idle"))
+    check(AccountStatsLogic.formatVmValue(vmFull, 2) == "1/2")
+    val apprNone = AccountStatsLogic.approvalSummary(listOf(null, null))
+    check(apprNone.knownCount == 0)
+    check(AccountStatsLogic.formatApprovalValue(apprNone, 2) == "belum terbaca")
+    val apprPartial = AccountStatsLogic.approvalSummary(listOf(2, null, 0))
+    check(apprPartial.knownCount == 2 && apprPartial.totalCount == 2)
+    check(AccountStatsLogic.formatApprovalValue(apprPartial, 3) == "2 (2/3)")
+    val apprFull = AccountStatsLogic.approvalSummary(listOf(0, 1))
+    check(AccountStatsLogic.formatApprovalValue(apprFull, 2) == "1")
+
     // --- Unduhan blob/data ---
     check(DownloadLogic.isAllowedMimeType("application/pdf"))
     check(DownloadLogic.isAllowedMimeType("image/png; charset=binary"))

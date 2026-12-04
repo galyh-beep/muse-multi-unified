@@ -41,7 +41,7 @@ class MuseWebViewManager {
     private val identityCallbacks = mutableMapOf<String, (String) -> Unit>()
     private val sessionStatusCallbacks = mutableMapOf<String, (String?, String?, Boolean) -> Unit>()
     private val incomingMessageCallbacks = mutableMapOf<String, (String) -> Unit>()
-    private val approvalsCallbacks = mutableMapOf<String, (Int) -> Unit>()
+    private val approvalsCallbacks = mutableMapOf<String, (Int?) -> Unit>()
     private val scheduledTasksCallbacks = mutableMapOf<String, (List<String>) -> Unit>()
     private val emailCallbacks = mutableMapOf<String, (String) -> Unit>()
     private var appContext: Context? = null
@@ -51,7 +51,7 @@ class MuseWebViewManager {
         onIdentityDetected: (String) -> Unit,
         onSessionStatus: (vmState: String?, vmName: String?, expired: Boolean) -> Unit,
         onIncomingMessage: (String) -> Unit,
-        onApprovalsUpdated: (Int) -> Unit,
+        onApprovalsUpdated: (Int?) -> Unit,
         onScheduledTasksUpdated: (List<String>) -> Unit,
         onEmailDetected: (String) -> Unit = {}
     ) {
@@ -611,7 +611,10 @@ class MuseWebViewManager {
 
         @JavascriptInterface
         fun onApprovalsUpdated(count: Int) {
-            postToWebView { approvalsCallbacks[accountId]?.invoke(count.coerceAtLeast(0)) }
+            // JS mengirim -1 sebagai unknown eksplisit (panel/angka
+            // tidak terbaca); native meneruskannya sebagai null.
+            val parsed = if (count < 0) null else count
+            postToWebView { approvalsCallbacks[accountId]?.invoke(parsed) }
         }
 
         @JavascriptInterface
@@ -1240,6 +1243,85 @@ class MuseWebViewManager {
                 return ok;
               };
 
+
+              // Probe VM defensif: cari field state/name di root dan
+              // nested object umum (vm/session/machine/container/runtime).
+              // Hanya state/name VM yang dikirim; email/token/isi pesan
+              // tidak pernah dicatat atau diteruskan dari sini.
+              function findVmInfo(obj, depth, vmContext, found) {
+                if (!obj || typeof obj !== 'object' || depth > 6) return found;
+                if (Array.isArray(obj)) {
+                  for (var a = 0; a < obj.length; a++) {
+                    findVmInfo(obj[a], depth + 1, vmContext, found);
+                    if (found.state && found.name) return found;
+                  }
+                  return found;
+                }
+                var keys = Object.keys(obj);
+                for (var i = 0; i < keys.length; i++) {
+                  var key = keys[i];
+                  var value = obj[key];
+                  var keyLower = String(key).toLowerCase();
+                  if (typeof value === 'string' && value.trim()) {
+                    if (!found.state &&
+                        (keyLower === 'vm_state' || keyLower === 'vmstate' ||
+                         (vmContext && (keyLower === 'status' || keyLower === 'state')))) {
+                      found.state = value.trim();
+                    } else if (!found.name &&
+                        (keyLower === 'vm_name' || keyLower === 'vmname' ||
+                         (vmContext && keyLower === 'name'))) {
+                      found.name = value.trim();
+                    }
+                  }
+                  if (value && typeof value === 'object') {
+                    var childContext = vmContext ||
+                      /(^|_)(vm|machine|container|runtime|session)(_|$)/i.test(key) ||
+                      /^(vm|machine|container|runtime|session)$/i.test(key);
+                    findVmInfo(value, depth + 1, childContext, found);
+                  }
+                  if (found.state && found.name) return found;
+                }
+                return found;
+              }
+
+              function emitSessionStatus(data, httpStatus) {
+                try { emitEmailFromObject(data, 0, true); } catch (e) {}
+                var info = findVmInfo(data, 0, false, { state: '', name: '' });
+                if (window.MuseContainerBridge && window.MuseContainerBridge.onSessionStatus) {
+                  window.MuseContainerBridge.onSessionStatus(
+                    info.state ? String(info.state) : 'unknown',
+                    info.name ? String(info.name) : '',
+                    httpStatus === 401
+                  );
+                }
+              }
+
+              // Probe aktif sekali per pemuatan halaman (guard in-flight
+              // + jeda minimum) memakai raw fetch agar tidak memicu
+              // hook pasif dan tidak berputar/duplikat.
+              function probeSessionExplicit() {
+                var now = Date.now();
+                if (window.__museSessionProbeInFlight) return;
+                if (window.__museSessionProbeAt && now - window.__museSessionProbeAt < 30000) return;
+                window.__museSessionProbeInFlight = true;
+                window.__museSessionProbeAt = now;
+                var rawFetch = window.__museRawFetch || window.fetch.bind(window);
+                rawFetch('/api/session', { credentials: 'same-origin' })
+                  .then(function(res) {
+                    return res.json().then(function(data) {
+                      emitSessionStatus(data, res.status);
+                    }).catch(function() {
+                      emitSessionStatus(null, res.status);
+                    });
+                  })
+                  .catch(function() {
+                    emitSessionStatus(null, 0);
+                  })
+                  .then(function() {
+                    window.__museSessionProbeInFlight = false;
+                  });
+              }
+
               if (!window.__museRawFetch) {
                 window.__museRawFetch = window.fetch.bind(window);
                 window.fetch = async function() {
@@ -1250,23 +1332,12 @@ class MuseWebViewManager {
                     if (url && url.indexOf('/api/session') !== -1) {
                       var sClone = res.clone();
                       sClone.json().then(function(sData) {
-                        emitEmailFromObject(sData, 0, true);
-                        if (window.MuseContainerBridge && window.MuseContainerBridge.onSessionStatus) {
-                          window.MuseContainerBridge.onSessionStatus(
-                            sData && (sData.vm_state || sData.status) ? String(sData.vm_state || sData.status) : '',
-                            sData && sData.vm_name ? String(sData.vm_name) : '',
-                            res.status === 401
-                          );
-                        }
+                        emitSessionStatus(sData, res.status);
                       }).catch(function() {
-                        if (res.status === 401 && window.MuseContainerBridge && window.MuseContainerBridge.onSessionStatus) {
-                          window.MuseContainerBridge.onSessionStatus('', '', true);
-                        }
+                        emitSessionStatus(null, res.status);
                       });
                     } else if (res.status === 401 && url && url.indexOf('muse.ai') !== -1) {
-                      if (window.MuseContainerBridge && window.MuseContainerBridge.onSessionStatus) {
-                        window.MuseContainerBridge.onSessionStatus('', '', true);
-                      }
+                      emitSessionStatus(null, 401);
                     }
                     if (url && (url === '/' || url.indexOf('muse.ai/') !== -1) && url.indexOf('/api/falco') === -1) {
                       var clone = res.clone();
@@ -1285,6 +1356,11 @@ class MuseWebViewManager {
                   } catch (e) {}
                   return res;
                 };
+              }
+
+              if (!window.__museSessionProbeScheduled) {
+                window.__museSessionProbeScheduled = true;
+                setTimeout(probeSessionExplicit, 900);
               }
 
               if (!window.__museUsageObserverInstalled) {
@@ -1307,7 +1383,7 @@ class MuseWebViewManager {
                 window.__musePageSettled = false;
                 window.__museLastAssistantCount = 0;
                 window.__museLastIdentity = '';
-                window.__museLastApprovals = -1;
+                window.__museLastApprovals = -2;
                 window.__museLastTasksJson = '';
 
                 function detectIdentity() {
@@ -1329,10 +1405,19 @@ class MuseWebViewManager {
                 function detectPanelState() {
                   try {
                     var panel = document.querySelector('[data-testid="hatch-status-panel-sliding-surface"]');
-                    if (!panel) return;
+                    if (!panel) {
+                      // Unknown eksplisit (-1 -> null di native),
+                      // bukan diam yang terbaca sebagai 0.
+                      if (window.__museLastApprovals !== -1 &&
+                          window.MuseContainerBridge && window.MuseContainerBridge.onApprovalsUpdated) {
+                        window.__museLastApprovals = -1;
+                        window.MuseContainerBridge.onApprovalsUpdated(-1);
+                      }
+                      return;
+                    }
                     var text = panel.innerText || '';
                     var apprMatch = text.match(/Approvals?\s*\(?(\d+)\)?/i);
-                    var apprCount = apprMatch ? parseInt(apprMatch[1], 10) : 0;
+                    var apprCount = apprMatch ? parseInt(apprMatch[1], 10) : -1;
                     if (apprCount !== window.__museLastApprovals && window.MuseContainerBridge && window.MuseContainerBridge.onApprovalsUpdated) {
                       window.__museLastApprovals = apprCount;
                       window.MuseContainerBridge.onApprovalsUpdated(apprCount);

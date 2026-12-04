@@ -57,7 +57,19 @@ class AccountRepository(context: Context) {
                             vmName = obj.optString("vmName", "").takeIf { it.isNotBlank() },
                             sessionExpired = obj.optBoolean("sessionExpired", false),
                             unreadCount = obj.optInt("unreadCount", 0),
-                            pendingApprovalsCount = obj.optInt("pendingApprovalsCount", 0),
+                            // Migrasi v2.3.2: angka approval lama tanpa
+                            // timestamp probe tidak bisa dibedakan dari
+                            // default 0, jadi diperlakukan belum terbaca.
+                            pendingApprovalsCount = if (
+                                obj.optLong("opsCheckedAtEpochMs", 0L) > 0L &&
+                                obj.has("pendingApprovalsCount") &&
+                                !obj.isNull("pendingApprovalsCount")
+                            ) {
+                                obj.optInt("pendingApprovalsCount").coerceAtLeast(0)
+                            } else {
+                                null
+                            },
+                            opsCheckedAtEpochMs = obj.optLong("opsCheckedAtEpochMs", 0L),
                             scheduledTasks = obj.optJSONArray("scheduledTasks")?.let { arr ->
                                 buildList(arr.length()) {
                                     for (j in 0 until arr.length()) {
@@ -137,7 +149,12 @@ class AccountRepository(context: Context) {
                     }
                     put("sessionExpired", account.sessionExpired)
                     put("unreadCount", account.unreadCount)
-                    put("pendingApprovalsCount", account.pendingApprovalsCount)
+                    account.pendingApprovalsCount?.let {
+                        put("pendingApprovalsCount", it.coerceAtLeast(0))
+                    }
+                    if (account.opsCheckedAtEpochMs > 0L) {
+                        put("opsCheckedAtEpochMs", account.opsCheckedAtEpochMs)
+                    }
                     if (account.scheduledTasks.isNotEmpty()) {
                         put("scheduledTasks", JSONArray(account.scheduledTasks))
                     }

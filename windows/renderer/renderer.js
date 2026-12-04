@@ -53,15 +53,17 @@ function quotaBar(label, usedPct, metaText) {
   const block = el('div', 'token-block');
   const row = el('div', 'token-row');
   row.appendChild(el('span', 'token-label', label));
-  const remaining = typeof usedPct === 'number' ? 100 - usedPct : null;
+  const used = typeof usedPct === 'number'
+    ? Math.max(0, Math.min(100, usedPct)) : null;
+  const remaining = used === null ? null : 100 - used;
   row.appendChild(el('span', 'token-pct',
-    remaining === null ? 'belum terbaca' : `sisa ${remaining}% (${usedPct}% terpakai)`));
+    used === null ? 'belum terbaca' : `${used}% terpakai (sisa ${remaining}%)`));
   block.appendChild(row);
-  if (remaining !== null) {
+  if (used !== null) {
     const bar = el('div', 'token-bar');
     const fill = el('div', 'token-fill ' +
       (remaining > 50 ? 'token-green' : remaining >= 20 ? 'token-yellow' : 'token-red'));
-    fill.style.width = `${Math.max(0, Math.min(100, remaining))}%`;
+    fill.style.width = `${used}%`;
     bar.appendChild(fill);
     block.appendChild(bar);
   }
@@ -340,7 +342,8 @@ function render() {
       card.appendChild(quotaBar('Token tambahan', quota.additionalUsedPercent, addMeta));
     }
 
-    // Bar sisa token (v1.1.0): persen + progress bar + teks reset.
+    // Bar token terpakai (fallback v1.1.0): fill = persen terpakai,
+    // sama seperti bar kuota utama dan Android; warna dari sisa.
     // Belum pernah terbaca -> "belum terbaca", TANPA angka tebakan.
     const token = stats.token || null;
     if (!quota && token && (token.unlimited || typeof token.remainingPct === 'number')) {
@@ -351,11 +354,16 @@ function render() {
       const label = document.createElement('span');
       label.className = 'token-label';
       label.textContent = token.unlimited
-        ? 'Sisa token'
-        : `Sisa token${token.plan ? ` (${token.plan})` : ''}`;
+        ? 'Token terpakai'
+        : `Token terpakai${token.plan ? ` (${token.plan})` : ''}`;
       const pct = document.createElement('span');
       pct.className = 'token-pct';
-      pct.textContent = token.unlimited ? 'Tanpa batas' : `${token.remainingPct}%`;
+      const remainingPct = token.unlimited ? null
+        : Math.max(0, Math.min(100, token.remainingPct));
+      const usedPct = remainingPct === null ? null : 100 - remainingPct;
+      pct.textContent = token.unlimited
+        ? 'Tanpa batas'
+        : `${usedPct}% terpakai (sisa ${remainingPct}%)`;
       row.appendChild(label);
       row.appendChild(pct);
       block.appendChild(row);
@@ -363,9 +371,9 @@ function render() {
         const bar = document.createElement('div');
         bar.className = 'token-bar';
         const fill = document.createElement('div');
-        const p = token.remainingPct;
-        fill.className = 'token-fill ' + (p > 50 ? 'token-green' : p >= 20 ? 'token-yellow' : 'token-red');
-        fill.style.width = `${Math.max(0, Math.min(100, p))}%`;
+        fill.className = 'token-fill ' +
+          (remainingPct > 50 ? 'token-green' : remainingPct >= 20 ? 'token-yellow' : 'token-red');
+        fill.style.width = `${usedPct}%`;
         bar.appendChild(fill);
         block.appendChild(bar);
       }

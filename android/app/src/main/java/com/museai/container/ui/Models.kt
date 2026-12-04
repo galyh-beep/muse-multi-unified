@@ -67,7 +67,10 @@ data class MuseAccount(
     val vmName: String? = null,
     val sessionExpired: Boolean = false,
     val unreadCount: Int = 0,
-    val pendingApprovalsCount: Int = 0,
+    /** Null = panel approval belum terbaca (bukan nol). */
+    val pendingApprovalsCount: Int? = null,
+    /** Epoch ms terakhir probe ops (VM/panel) dicoba; 0 = belum pernah. */
+    val opsCheckedAtEpochMs: Long = 0L,
     val scheduledTasks: List<String> = emptyList(),
     // v2.0.0 — field baru; data lama tanpa field ini dimuat dengan
     // default kosong/false/0 (migrasi aman di AccountRepository).

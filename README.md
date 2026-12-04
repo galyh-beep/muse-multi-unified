@@ -1,4 +1,4 @@
-# Muse Multi Unified v2.3.1
+# Muse Multi Unified v2.3.2
 
 Satu proyek terpadu untuk membuka banyak akun Muse (muse.ai) sekaligus — tiap akun login sendiri-sendiri dan sesinya tidak saling menimpa — untuk **Windows** dan **Android**.
 
@@ -10,9 +10,10 @@ Versi terpadu ini mengintegrasikan ulang fitur dari tiga sumber:
 
 Fitur-fitur tersebut disatukan supaya saling mengisi: identitas akun (nama + email), kuota, status operasional (unread, approval, VM, scheduled tasks), dan pemantauan (Monitor/Sesi) tersedia di kedua platform sejauh masuk akal untuk platformnya. Rincian per fitur ada di [docs/FEATURE_MATRIX.md](docs/FEATURE_MATRIX.md).
 
-## Yang baru di v2.3.1
+## Yang baru di v2.3.2
 
-- Perbaikan warna tombol primer: tombol Backup dan Buka yang sebelumnya hitam (fill, outline, dan bayangan menyatu) kini biru solid teks putih dengan bayangan lebih tipis. Fungsi dan data tidak berubah.
+- Android Monitor jujur soal status ops: VM/approval yang belum terbaca tampil "belum terbaca" beserta coverage, bukan 0; probe VM kini aktif saat akun dibuka; label unread diluruskan menjadi Balasan baru.
+- Bar token Windows tidak lagi terbalik: bar terisi sebesar persen terpakai (sama seperti Android), teks tetap menyebut sisa.
 
 ## Yang baru di v2.3.0
 

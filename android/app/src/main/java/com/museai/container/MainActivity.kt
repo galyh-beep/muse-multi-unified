@@ -251,9 +251,13 @@ class MainActivity : ComponentActivity() {
                                 onSessionStatus = { vmState, vmName, expired ->
                                     updateAccountField(account.id) {
                                         it.copy(
-                                            vmState = vmState ?: it.vmState,
-                                            vmName = vmName ?: it.vmName,
-                                            sessionExpired = expired
+                                            // Unknown eksplisit menimpa state
+                                            // lama agar UI tidak mengklaim
+                                            // status basi sebagai terkini.
+                                            vmState = vmState,
+                                            vmName = vmName,
+                                            sessionExpired = expired,
+                                            opsCheckedAtEpochMs = System.currentTimeMillis()
                                         )
                                     }
                                 },
@@ -296,11 +300,14 @@ class MainActivity : ComponentActivity() {
                                     val current = accounts.firstOrNull { it.id == account.id }
                                     val previous = current?.pendingApprovalsCount ?: 0
                                     updateAccountField(account.id) {
-                                        it.copy(pendingApprovalsCount = count)
+                                        it.copy(
+                                            pendingApprovalsCount = count,
+                                            opsCheckedAtEpochMs = System.currentTimeMillis()
+                                        )
                                     }
                                     // Notifikasi hanya saat jumlah naik, akun
                                     // tidak sedang dibuka, dan tidak dibisukan.
-                                    if (count > previous &&
+                                    if (count != null && count > previous &&
                                         activeAccountId != account.id &&
                                         current?.muted != true
                                     ) {
@@ -313,7 +320,12 @@ class MainActivity : ComponentActivity() {
                                     }
                                 },
                                 onScheduledTasksUpdated = { tasks ->
-                                    updateAccountField(account.id) { it.copy(scheduledTasks = tasks) }
+                                    updateAccountField(account.id) {
+                                        it.copy(
+                                            scheduledTasks = tasks,
+                                            opsCheckedAtEpochMs = System.currentTimeMillis()
+                                        )
+                                    }
                                 },
                                 onEmailDetected = { detected ->
                                     // Email manual tidak pernah ditimpa auto.

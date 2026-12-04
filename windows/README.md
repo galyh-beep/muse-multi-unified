@@ -26,10 +26,10 @@ Ambil installer terbaru di halaman Releases:
 
 **[Halaman Releases](https://github.com/galyh-beep/muse-multi-unified/releases)**
 
-Versi kode saat ini **v2.3.1**. Nama file hasil build-nya:
+Versi kode saat ini **v2.3.2**. Nama file hasil build-nya:
 
-- **Installer (disarankan):** `Muse Multi-Account-v2.3.1-windows-x64.exe`
-- **Portable (tanpa instal):** `Muse Multi-Account-v2.3.1-windows-x64.zip` — ekstrak lalu jalankan `Muse Multi-Account.exe`
+- **Installer (disarankan):** `Muse Multi-Account-v2.3.2-windows-x64.exe`
+- **Portable (tanpa instal):** `Muse Multi-Account-v2.3.2-windows-x64.zip` — ekstrak lalu jalankan `Muse Multi-Account.exe`
 
 Cara pasang (installer):
 
@@ -41,6 +41,14 @@ Cara pasang (installer):
 4. Ikuti wizard instalasi seperti aplikasi biasa.
 
 Syarat: Windows 10 / 11 64-bit.
+
+## Yang baru di v2.3.2
+
+- **Perbaikan bar status token**: fill bar kuota mingguan, token
+  tambahan, dan fallback token lama kini sebesar persen **terpakai**
+  (sama seperti Android), bukan persen sisa. Teksnya menampilkan
+  "X% terpakai (sisa Y%)"; warna bar tetap berdasarkan sisa kuota
+  (hijau/kuning/merah) sebagai peringatan.
 
 ## Yang baru di v2.3.1
 
