@@ -12,6 +12,7 @@ package com.museai.container
  *     app/src/main/java/com/museai/container/AccountStatsLogic.kt \
  *     app/src/main/java/com/museai/container/DownloadLogic.kt \
  *     app/src/main/java/com/museai/container/UpdateLogic.kt \
+ *     app/src/main/java/com/museai/container/BackupLogic.kt \
  *     app/src/test/java/com/museai/container/PureLogicChecks.kt \
  *     -include-runtime -d /tmp/pure-logic-checks.jar
  *   java -jar /tmp/pure-logic-checks.jar
@@ -126,6 +127,49 @@ fun main() {
     check(!UpdateLogic.isNewer("v2.0.0", "2.0.0"))
     check(!UpdateLogic.isNewer("v1.3.1", "2.0.0"))
     check(UpdateLogic.compareVersions("2.10", "2.9") > 0)
+
+    // --- Backup & restore (format bersama lintas platform) ---
+    val backupJson = BackupLogic.serialize(
+        accounts = listOf(
+            BackupLogic.BackupAccount(
+                label = "Akun \"Satu\"",
+                email = "Satu@Contoh.ID",
+                emailSource = "manual",
+                muted = true,
+                pinned = true,
+                accentId = "amber"
+            ),
+            BackupLogic.BackupAccount(label = "Dua", accentId = "tidak-dikenal")
+        ),
+        exportedAtIso8601 = "2026-12-04T02:17:12.000Z"
+    )
+    check(backupJson.contains("\"app\":\"muse-multi-unified\""))
+    check(backupJson.contains("\"backupVersion\":1"))
+    check(backupJson.contains("\"platform\":\"android\""))
+    val parsedBackup = BackupLogic.parse(backupJson)
+    check(parsedBackup != null && parsedBackup.size == 2)
+    check(parsedBackup!![0].label == "Akun \"Satu\"")
+    check(parsedBackup[0].muted && parsedBackup[0].pinned)
+    check(BackupLogic.parse("{\"app\":\"lain\",\"backupVersion\":1,\"accounts\":[]}") == null)
+    check(BackupLogic.parse("{\"app\":\"muse-multi-unified\",\"backupVersion\":2,\"accounts\":[]}") == null)
+    check(BackupLogic.parse("bukan json") == null)
+    check(BackupLogic.parse("{\"app\":\"muse-multi-unified\",\"backupVersion\":1}") == null)
+    val mergeResult = BackupLogic.merge(
+        existing = listOf(
+            BackupLogic.BackupAccount(label = "Akun \"Satu\"", email = "satu@contoh.id")
+        ),
+        imported = parsedBackup + listOf(
+            // Duplikat di dalam file yang sama juga dilewati.
+            BackupLogic.BackupAccount(label = "dua"),
+            BackupLogic.BackupAccount(label = "  "),
+            BackupLogic.BackupAccount(label = "Tiga", email = "tiga@contoh.id")
+        )
+    )
+    check(mergeResult.toAdd.map { it.label } == listOf("Dua", "Tiga"))
+    check(mergeResult.skipped == 3)
+    // accentId tak dikenal -> default; email tanpa source -> manual.
+    check(mergeResult.toAdd[0].accentId == BackupLogic.DEFAULT_ACCENT_ID)
+    check(mergeResult.toAdd[1].emailSource == EmailLogic.SOURCE_MANUAL)
 
     println("PureLogicChecks: semua pemeriksaan lolos")
 }

@@ -21,8 +21,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
+import com.museai.container.ui.AccentPreset
 import com.museai.container.ui.AccountFilter
 import com.museai.container.ui.AccountStatus
 import com.museai.container.ui.AccountSwitcherScreen
@@ -38,6 +42,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 
 class MainActivity : ComponentActivity() {
     private lateinit var accountRepository: AccountRepository
@@ -60,6 +68,61 @@ class MainActivity : ComponentActivity() {
         val data = result.data
         val uris = parseFileChooserResult(result.resultCode, data)
         callback.onReceiveValue(uris)
+    }
+
+    // v2.2.0 — backup & restore akun via Storage Access Framework.
+    // Snapshot JSON dibuat saat tombol Backup diketuk; cookie/sesi/
+    // token tidak pernah ikut diekspor (lihat BackupLogic).
+    private var pendingBackupJson: String? = null
+    private var pendingRestore by mutableStateOf<List<BackupLogic.BackupAccount>?>(null)
+
+    private val backupLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        val json = pendingBackupJson
+        pendingBackupJson = null
+        if (uri == null || json == null) return@registerForActivityResult
+        lifecycleScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    contentResolver.openOutputStream(uri, "wt")?.use { out ->
+                        out.write(json.toByteArray(Charsets.UTF_8))
+                    } ?: error("output stream null")
+                }.isSuccess
+            }
+            Toast.makeText(
+                this@MainActivity,
+                if (ok) "Backup akun tersimpan" else "Gagal menyimpan backup",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    private val restoreLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        lifecycleScope.launch {
+            val parsed = withContext(Dispatchers.IO) {
+                runCatching {
+                    val text = contentResolver.openInputStream(uri)?.use { input ->
+                        readTextWithLimit(input, MAX_BACKUP_BYTES)
+                    } ?: error("input stream null")
+                    BackupLogic.parse(text)
+                }.getOrNull()
+            }
+            if (parsed == null) {
+                Toast.makeText(
+                    this@MainActivity,
+                    "File backup tidak valid",
+                    Toast.LENGTH_LONG
+                ).show()
+            } else {
+                // Konfirmasi dulu (merge + sesi tidak ikut) sebelum
+                // data diubah; lihat dialog pendingRestore di UI.
+                pendingRestore = parsed
+            }
+        }
     }
 
     private var accounts by mutableStateOf<List<MuseAccount>>(emptyList())
@@ -158,6 +221,8 @@ class MainActivity : ComponentActivity() {
                         isCheckingUpdate = isCheckingUpdate,
                         isUpdateCheckConfigured = AppConfig.isUpdateCheckConfigured,
                         onCheckUpdate = { checkForUpdates() },
+                        onBackupClick = { startBackup() },
+                        onRestoreClick = { startRestore() },
                         onCloseWarmTab = { target -> closeWarmTab(target) },
                         onCloseAllWarmTabs = { closeAllWarmTabs() }
                     )
@@ -304,8 +369,47 @@ class MainActivity : ComponentActivity() {
                         }
                     )
                 }
+
+                pendingRestore?.let { imported ->
+                    RestoreConfirmDialog(
+                        imported = imported,
+                        onDismiss = { pendingRestore = null },
+                        onConfirm = {
+                            pendingRestore = null
+                            applyRestore(imported)
+                        }
+                    )
+                }
             }
         }
+    }
+
+    /** Dialog konfirmasi restore (merge, sesi login tidak ikut). */
+    @androidx.compose.runtime.Composable
+    private fun RestoreConfirmDialog(
+        imported: List<BackupLogic.BackupAccount>,
+        onDismiss: () -> Unit,
+        onConfirm: () -> Unit
+    ) {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text("Restore backup akun?") },
+            text = {
+                Text(
+                    "File backup berisi ${imported.size} akun. Restore bersifat " +
+                        "menggabungkan (merge): akun yang label dan emailnya sama " +
+                        "dengan yang sudah ada akan dilewati, sisanya ditambahkan " +
+                        "sebagai profil baru.\n\nSesi login tidak ikut di-backup, " +
+                        "jadi akun hasil restore perlu login ulang."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = onConfirm) { Text("Restore") }
+            },
+            dismissButton = {
+                TextButton(onClick = onDismiss) { Text("Batal") }
+            }
+        )
     }
 
     override fun onResume() {
@@ -566,6 +670,102 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Ekspor backup akun (tanpa cookie/sesi/token) via SAF. */
+    private fun startBackup() {
+        val exportedAt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }.format(Date())
+        pendingBackupJson = BackupLogic.serialize(
+            accounts = accounts.map { account ->
+                BackupLogic.BackupAccount(
+                    label = account.label,
+                    email = account.email,
+                    emailSource = account.emailSource,
+                    muted = account.muted,
+                    pinned = account.pinned,
+                    accentId = account.accentId
+                )
+            },
+            exportedAtIso8601 = exportedAt
+        )
+        val fileName = "muse-multi-backup-" +
+            SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date()) + ".json"
+        runCatching { backupLauncher.launch(fileName) }.onFailure {
+            pendingBackupJson = null
+            Toast.makeText(this, "Gagal membuka penyimpanan backup", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /** Pilih file backup untuk restore via SAF. */
+    private fun startRestore() {
+        runCatching {
+            restoreLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+        }.onFailure {
+            Toast.makeText(this, "Gagal membuka pemilih file", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /**
+     * Terapkan restore merge: duplikat label+email dilewati, sisanya
+     * jadi profil baru (id baru, status NEW, perlu login ulang).
+     */
+    private fun applyRestore(imported: List<BackupLogic.BackupAccount>) {
+        val result = BackupLogic.merge(
+            existing = accounts.map { account ->
+                BackupLogic.BackupAccount(
+                    label = account.label,
+                    email = account.email,
+                    emailSource = account.emailSource,
+                    muted = account.muted,
+                    pinned = account.pinned,
+                    accentId = account.accentId
+                )
+            },
+            imported = imported
+        )
+        if (result.toAdd.isNotEmpty()) {
+            val usedIds = accounts.mapTo(mutableSetOf()) { it.id }
+            val newAccounts = result.toAdd.map { backup ->
+                var id = accountRepository.newProfileId()
+                while (!usedIds.add(id)) {
+                    id = accountRepository.newProfileId()
+                }
+                MuseAccount(
+                    id = id,
+                    label = backup.label,
+                    status = AccountStatus.NEW,
+                    accentId = AccentPreset.fromId(backup.accentId).id,
+                    email = backup.email,
+                    emailSource = backup.emailSource,
+                    muted = backup.muted,
+                    pinned = backup.pinned
+                )
+            }
+            val updated = accounts + newAccounts
+            accounts = updated
+            accountRepository.saveAccounts(updated)
+        }
+        Toast.makeText(
+            this,
+            "Restore selesai: ${result.toAdd.size} akun ditambahkan, " +
+                "${result.skipped} dilewati",
+            Toast.LENGTH_LONG
+        ).show()
+    }
+
+    /** Baca teks UTF-8 dengan batas ukuran agar file besar ditolak. */
+    private fun readTextWithLimit(input: java.io.InputStream, maxBytes: Int): String {
+        val buffer = ByteArray(8192)
+        val out = java.io.ByteArrayOutputStream()
+        while (true) {
+            val read = input.read(buffer)
+            if (read < 0) break
+            require(out.size() + read <= maxBytes) { "backup too large" }
+            out.write(buffer, 0, read)
+        }
+        return out.toString(Charsets.UTF_8.name())
+    }
+
     private fun renameAccount(account: MuseAccount, newLabel: String) {
         val updated = accounts.map { item ->
             if (item.id == account.id) item.copy(label = newLabel) else item
@@ -743,5 +943,10 @@ class MainActivity : ComponentActivity() {
         pendingFileCallback = null
         webViewManager.destroyAll()
         super.onDestroy()
+    }
+
+    companion object {
+        /** Batas ukuran file backup yang diterima saat restore. */
+        private const val MAX_BACKUP_BYTES = 5 * 1024 * 1024
     }
 }

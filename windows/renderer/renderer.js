@@ -721,6 +721,41 @@ $('modal-input').addEventListener('keydown', (e) => {
   if (e.key === 'Enter') submitModal();
 });
 
+// Backup akun (v2.2.0): ekspor daftar akun + pengaturan ke file
+// JSON. Sesi login/cookie tidak ikut backup.
+$('backup-btn').addEventListener('click', async () => {
+  const btn = $('backup-btn');
+  btn.disabled = true;
+  try {
+    const res = await window.museDashboard.backupAccounts();
+    if (res.ok) showToast(`Backup ${res.count} akun tersimpan`);
+    else if (!res.canceled) showToast(res.error || 'Backup gagal');
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+// Restore akun (v2.2.0): gabung (merge) dari file backup; akun
+// yang sudah ada tidak diubah, sesi login tidak ikut backup.
+$('restore-btn').addEventListener('click', async () => {
+  const btn = $('restore-btn');
+  btn.disabled = true;
+  try {
+    const res = await window.museDashboard.restoreAccounts();
+    if (res.ok) {
+      const parts = [`${res.added} akun ditambahkan`];
+      if (res.skipped) parts.push(`${res.skipped} dilewati`);
+      if (res.overflow) parts.push(`${res.overflow} tidak muat (maks 10 akun)`);
+      showToast(`Restore selesai: ${parts.join(', ')}`);
+      await refresh();
+    } else if (!res.canceled) {
+      showToast(res.error || 'Restore gagal');
+    }
+  } finally {
+    btn.disabled = false;
+  }
+});
+
 // Periksa update manual: memaksa cek ke GitHub. Gagal (offline) = diam.
 $('check-update-btn').addEventListener('click', async () => {
   const btn = $('check-update-btn');

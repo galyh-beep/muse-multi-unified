@@ -1,9 +1,9 @@
-# Matriks Fitur Muse Multi Unified v2.0.0
+# Matriks Fitur Muse Multi Unified v2.2.0
 
 Sumber fitur: **W** = Windows v1.2.0, **A29** = Android v0.29, **MM** = Android `muse-multi` v1.3.1.
 Status: ✅ ada · ⚠️ ada dengan catatan/limitasi · ❌ tidak ada (dengan alasan/padanan).
 
-| Fitur | Sumber | Windows v2.0.0 | Android v2.0.0 | Catatan |
+| Fitur | Sumber | Windows v2.2.0 | Android v2.2.0 | Catatan |
 |---|---|---|---|---|
 | Multi-akun, login terpisah per akun | W, A29, MM | ✅ partisi Electron `persist:acc-*`, maks. 10 akun | ✅ `ProfileStore`/`WebViewCompat.setProfile` | Mekanisme isolasi khas platform; hasil setara. |
 | Email akun di kartu dashboard (auto) | W, A29 | ✅ | ✅ | Scan hanya konteks akun (menu profil/Settings/identity), bukan isi chat. Best-effort. |
@@ -33,6 +33,9 @@ Status: ✅ ada · ⚠️ ada dengan catatan/limitasi · ❌ tidak ada (dengan a
 | Reset sesi / hapus akun | MM, W, A29 | ✅ hapus akun + sesi | ✅ rename/reset/hapus | |
 | Cek update | W, A29 | ✅ GitHub Releases | ✅ GitHub Releases | Keduanya menunjuk repo terpadu `galyh-beep/muse-multi-unified`. |
 | Statistik dashboard (akun/online/balasan/unread) | W, A29 | ✅ | ✅ | Android lewat kartu Akun + Monitor. |
+| Cari akun (nama/companion/email) | — | ✅ | ✅ | Sejak v2.1.0. |
+| Pin card akun | — | ✅ | ✅ | Sejak v2.1.0; akun ter-pin tampil paling atas. |
+| Backup & restore akun (JSON) | — | ✅ | ✅ | Sejak v2.2.0; format sama lintas platform, restore menggabung, sesi login tidak ikut. |
 
 ## Limitasi bersama
 

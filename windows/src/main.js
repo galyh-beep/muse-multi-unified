@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Muse Multi-Account — Windows (Electron) v2.1.0 (unified).
+ * Muse Multi-Account — Windows (Electron) v2.2.0 (unified).
  *
  * Port Android v0.22 (Kotlin) ke Windows. Satu akun = satu BrowserWindow
  * dengan session partition sendiri (persist:acc-01 s.d. persist:acc-10),
@@ -11,12 +11,13 @@
  * tiap akun) tinggal di userData Windows (%APPDATA%\Muse Multi-Account)
  * yang TIDAK disentuh installer saat update menimpa file program.
  */
-const { app, BrowserWindow, Notification, ipcMain, shell, session } = require('electron');
+const { app, BrowserWindow, Notification, dialog, ipcMain, shell, session } = require('electron');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { Store, SLOTS, AVATAR_COLORS } = require('./store');
 const { checkNow, isNewer } = require('./updater');
+const { backupFilename, serializeBackup, parseBackup, planRestore } = require('./backup');
 const { syncBadge } = require('./badge');
 const {
   summarizeOps,
@@ -434,6 +435,105 @@ async function getMonitor(probe) {
   };
 }
 
+/**
+ * Backup akun (v2.2.0): ekspor daftar akun + pengaturan dashboard
+ * ke file JSON format bersama lintas platform. Cookie/sesi/token
+ * TIDAK ikut — lihat src/backup.js.
+ */
+async function exportBackup() {
+  const accounts = store.loadAccounts().map((a) => {
+    const stats = store.getStats(a.slotId);
+    return {
+      label: a.name,
+      email: stats.email || '',
+      emailSource: stats.emailSource || '',
+      muted: !!stats.muted,
+      pinned: !!stats.pinned,
+      // Warna efektif yang tampil di kartu (default slot bila
+      // user belum pernah memilih warna sendiri).
+      colorIndex:
+        stats.colorIndex >= 0
+          ? stats.colorIndex
+          : SLOTS.findIndex((s) => s.id === a.slotId) % AVATAR_COLORS.length,
+    };
+  });
+  const result = await dialog.showSaveDialog(dashboardWin, {
+    title: 'Backup akun Muse Multi',
+    defaultPath: path.join(app.getPath('documents'), backupFilename(new Date())),
+    filters: [{ name: 'Backup JSON', extensions: ['json'] }],
+  });
+  if (result.canceled || !result.filePath) return { ok: false, canceled: true };
+  try {
+    fs.writeFileSync(result.filePath, serializeBackup(accounts, new Date()));
+  } catch (_) {
+    return { ok: false, error: 'Gagal menulis file backup' };
+  }
+  return { ok: true, count: accounts.length, filePath: result.filePath };
+}
+
+/**
+ * Restore akun (v2.2.0): GABUNG (merge) dari file backup.
+ * Akun label+email sama persis dilewati, sisanya masuk slot kosong
+ * (maks total 10). File tidak valid = error, data tidak berubah.
+ * Sesi login tidak ikut backup — akun hasil restore login ulang.
+ */
+async function restoreBackup() {
+  const result = await dialog.showOpenDialog(dashboardWin, {
+    title: 'Restore akun Muse Multi',
+    properties: ['openFile'],
+    filters: [{ name: 'Backup JSON', extensions: ['json'] }],
+  });
+  if (result.canceled || !result.filePaths.length) return { ok: false, canceled: true };
+  let parsed;
+  try {
+    parsed = parseBackup(fs.readFileSync(result.filePaths[0], 'utf8'));
+  } catch (err) {
+    return { ok: false, error: err.message || 'File backup tidak valid' };
+  }
+  const existing = store.loadAccounts().map((a) => ({
+    label: a.name,
+    email: store.getStats(a.slotId).email || '',
+  }));
+  const plan = planRestore(existing, parsed.accounts, MAX_ACCOUNTS);
+  const skipped = plan.skippedCount + parsed.invalidCount;
+  if (!plan.toAdd.length) {
+    return { ok: true, added: 0, skipped, overflow: plan.overflowCount };
+  }
+  const confirm = await dialog.showMessageBox(dashboardWin, {
+    type: 'question',
+    title: 'Restore backup akun?',
+    message: `${plan.toAdd.length} akun akan ditambahkan (digabung) ke dashboard.`,
+    detail:
+      'Akun yang sudah ada tidak diubah; akun dengan nama + email ' +
+      'yang sama dilewati. Sesi login TIDAK ikut backup, jadi akun ' +
+      'hasil restore perlu login ulang.',
+    buttons: ['Restore', 'Batal'],
+    defaultId: 1,
+    cancelId: 1,
+  });
+  if (confirm.response !== 0) return { ok: false, canceled: true };
+  let added = 0;
+  let overflow = plan.overflowCount;
+  for (const entry of plan.toAdd) {
+    const slotId = store.addAccount(entry.label);
+    if (!slotId) {
+      overflow += 1;
+      continue;
+    }
+    // Slot hasil restore mulai bersih: buang statistik lama slot itu
+    // (kalau ada sisa) sebelum mengisi dari backup.
+    store.clearSlot(slotId);
+    if (entry.email) store.setEmail(slotId, entry.email, entry.emailSource);
+    store.setMuted(slotId, entry.muted);
+    store.setPinned(slotId, entry.pinned);
+    if (entry.colorIndex != null) store.setColorIndex(slotId, entry.colorIndex);
+    added += 1;
+  }
+  refreshBadge();
+  broadcastState();
+  return { ok: true, added, skipped, overflow };
+}
+
 function registerIpc() {
   // Info akun untuk preload jendela akun (sinkron, sebelum halaman jalan).
   ipcMain.on('account-info', (event) => {
@@ -655,6 +755,8 @@ function registerIpc() {
     broadcastState();
     return { ok: true };
   });
+  ipcMain.handle('dashboard-backup-accounts', () => exportBackup());
+  ipcMain.handle('dashboard-restore-accounts', () => restoreBackup());
   ipcMain.on('dashboard-open-account', (event, slotId) => openAccount(slotId));
   ipcMain.handle('dashboard-sync-quota', (event, slotId) => {
     if (!store.loadAccounts().some((a) => a.slotId === slotId)) return { ok: false };

@@ -114,6 +114,8 @@ body {
 .btn-block { display: block; width: 100%; margin-top: 8px; font-size: 16px; padding: 16px; }
 .btn-block.btn-card { font-size: 14px; padding: 12px; }
 .card-actions .btn { flex: 1 1 110px; padding: 8px 0; font-size: 13px; white-space: nowrap; }
+.backup-row { display: flex; gap: 8px; margin-top: 8px; }
+.backup-row .btn { flex: 1; font-size: 14px; padding: 12px; }
 .footer { text-align: center; color: #9AA0AE; font-size: 12px; margin: 20px 0 0; }
 
 .overlay {

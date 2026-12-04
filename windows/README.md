@@ -26,10 +26,10 @@ Ambil installer terbaru di halaman Releases:
 
 **[Halaman Releases](https://github.com/galyh-beep/muse-multi-unified/releases)**
 
-Versi kode saat ini **v2.1.0**. Nama file hasil build-nya:
+Versi kode saat ini **v2.2.0**. Nama file hasil build-nya:
 
-- **Installer (disarankan):** `Muse Multi-Account-v2.1.0-windows-x64.exe`
-- **Portable (tanpa instal):** `Muse Multi-Account-v2.1.0-windows-x64.zip` — ekstrak lalu jalankan `Muse Multi-Account.exe`
+- **Installer (disarankan):** `Muse Multi-Account-v2.2.0-windows-x64.exe`
+- **Portable (tanpa instal):** `Muse Multi-Account-v2.2.0-windows-x64.zip` — ekstrak lalu jalankan `Muse Multi-Account.exe`
 
 Cara pasang (installer):
 
@@ -41,6 +41,22 @@ Cara pasang (installer):
 4. Ikuti wizard instalasi seperti aplikasi biasa.
 
 Syarat: Windows 10 / 11 64-bit.
+
+## Yang baru di v2.2.0
+
+- **Backup akun**: tombol **Backup akun** di dashboard mengekspor
+  daftar akun + pengaturan (nama, email, warna, pin, mute) ke file
+  JSON (`muse-multi-backup-YYYYMMDD-HHmm.json`). Formatnya sama
+  dengan Android, jadi file backup bisa dipindah antar platform.
+- **Restore akun**: tombol **Restore akun** menggabungkan (merge)
+  akun dari file backup ke dashboard — akun yang sudah ada tidak
+  diubah, akun dengan nama + email yang sama dilewati, dan akun
+  baru masuk slot kosong (maksimal total 10 akun; yang tidak muat
+  dilaporkan). Hasil restore dilaporkan: berapa ditambahkan,
+  dilewati, dan tidak muat.
+- **Sesi login tidak ikut backup.** Cookie/sesi/token tidak pernah
+  diekspor, jadi akun hasil restore perlu login ulang. Backup ini
+  untuk memindahkan daftar akun + pengaturan, bukan sesi.
 
 ## Yang baru di v2.1.0
 

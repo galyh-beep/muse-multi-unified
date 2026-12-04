@@ -2,7 +2,7 @@
 
 **Muse Multi Unified** (`com.museai.container`) adalah aplikasi Android native (Kotlin + Jetpack Compose) yang berfungsi sebagai *container multi-akun* untuk `https://muse.ai`, dengan isolasi sesi penuh per profil melalui `androidx.webkit` (`ProfileStore` & `WebViewCompat.setProfile`). UI memakai gaya **Neo-Bento**. Versi 2.0.0 menyatukan fitur aplikasi Windows v1.2.0 dan Android v0.29 (`com.masdien.musemulti`) ke basis Android v1.3.1 ini.
 
-> **Versi saat ini:** `v2.1.0` (`versionCode 8`)
+> **Versi saat ini:** `v2.2.0` (`versionCode 9`)
 >
 > **Catatan package:** package aplikasi ini `com.museai.container` berbeda dari Android v0.29 (`com.masdien.musemulti`) dan mekanisme profilnya juga berbeda (`ProfileStore` vs data-directory suffix). Sesi/login lama dari v0.29 **tidak otomatis pindah** — akun perlu ditambahkan dan login ulang di aplikasi ini.
 
@@ -38,6 +38,7 @@
 - **Badge launcher**: jalur standar Android — notifikasi ringkasan grup berprioritas rendah dengan jumlah unread akun yang tidak dibisukan; launcher yang mendukung (mis. One UI) menampilkan angkanya di ikon. Tanpa dependensi baru. Konsekuensinya notifikasi ringkasan tampil di shade selama masih ada unread. Membutuhkan izin `POST_NOTIFICATIONS` (Android 13+).
 - **Notifikasi lebih privat**: isi notifikasi generik (tanpa cuplikan pesan/email). Notifikasi approval kini dikirim saat jumlah approval naik (akun tidak sedang dibuka dan tidak dibisukan).
 - **Cari akun + pin card (v2.1.0)**: kolom pencarian di halaman Akun mencocokkan label, nama terdeteksi, dan email (case-insensitive) dan digabung dengan filter status aktif. Akun dapat di-pin lewat tombol pin pada kartu/menu kartu; akun ter-pin selalu tampil paling atas (termasuk saat pencarian/filter) dan status pin tersimpan persisten.
+- **Backup & restore akun (v2.2.0)**: tombol **Backup**/**Restore** di halaman Akun mengekspor/mengimpor daftar akun + pengaturan (label, email, sumber email, mute, pin, warna aksen) sebagai file JSON format bersama lintas platform (`muse-multi-backup-YYYYMMDD-HHmm.json`, `backupVersion: 1`) lewat Storage Access Framework. Restore bersifat menggabungkan (merge): akun yang label+emailnya sama dengan yang sudah ada dilewati, sisanya ditambahkan sebagai profil baru. **Cookie/sesi login/token tidak ikut di-backup**, jadi akun hasil restore perlu login ulang.
 - **Kapasitas akun**: tidak ada batas jumlah akun yang ditetapkan di kode — profil dapat ditambah tanpa batas tetap. Batas praktisnya adalah penyimpanan dan RAM perangkat (setiap profil menyimpan cookie/data WebView sendiri), dan aplikasi menjaga maks. 3 WebView hangat (*warm*) di RAM; profil lain tetap tersimpan dan dimuat lagi saat dibuka.
 - **Update checker**: URL API rilis terpusat di `AppConfig.RELEASES_API_URL` dan menunjuk GitHub Releases repo terpadu [`galyh-beep/muse-multi-unified`](https://github.com/galyh-beep/muse-multi-unified/releases).
 
@@ -71,6 +72,7 @@ app/src/main/
 │   ├── AccountRepository.kt         # Persistensi akun (termasuk email/mute/warna/replies + detectedName/vmState/unread/approvals/tasks)
 │   ├── AppConfig.kt                 # Konfigurasi terpusat (RELEASES_API_URL update checker)
 │   ├── EmailLogic.kt                # Logika email murni (validasi/ekstraksi/manual-vs-auto)
+│   ├── BackupLogic.kt               # Logika murni backup/restore (format JSON bersama + merge)
 │   ├── AccountStatsLogic.kt         # Logika murni replies harian & total badge unmuted
 │   ├── DownloadLogic.kt             # Validasi murni unduhan blob/data (tipe/ukuran/nama file)
 │   ├── UpdateLogic.kt / UpdateChecker.kt # Perbandingan versi + cek rilis (nonaktif selama URL kosong)

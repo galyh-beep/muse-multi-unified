@@ -37,6 +37,7 @@ import androidx.compose.material.icons.Icons
 import android.widget.Toast
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -51,6 +52,7 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.QueryStats
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.VolumeOff
@@ -116,6 +118,8 @@ fun AccountSwitcherScreen(
     isCheckingUpdate: Boolean = false,
     isUpdateCheckConfigured: Boolean = false,
     onCheckUpdate: () -> Unit = {},
+    onBackupClick: () -> Unit = {},
+    onRestoreClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var renamingAccount by remember { mutableStateOf<MuseAccount?>(null) }
@@ -152,7 +156,9 @@ fun AccountSwitcherScreen(
                         updateStatusText = updateStatusText,
                         isCheckingUpdate = isCheckingUpdate,
                         isUpdateCheckConfigured = isUpdateCheckConfigured,
-                        onCheckUpdate = onCheckUpdate
+                        onCheckUpdate = onCheckUpdate,
+                        onBackupClick = onBackupClick,
+                        onRestoreClick = onRestoreClick
                     )
 
                     HomeTab.MONITOR -> MonitorPage(
@@ -325,7 +331,9 @@ private fun AccountsPage(
     updateStatusText: String = "",
     isCheckingUpdate: Boolean = false,
     isUpdateCheckConfigured: Boolean = false,
-    onCheckUpdate: () -> Unit = {}
+    onCheckUpdate: () -> Unit = {},
+    onBackupClick: () -> Unit = {},
+    onRestoreClick: () -> Unit = {}
 ) {
     val activeCount = remember(accounts) { accounts.count { it.status == AccountStatus.ACTIVE } }
     val newCount = remember(accounts) { accounts.count { it.status == AccountStatus.NEW } }
@@ -389,7 +397,7 @@ private fun AccountsPage(
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Text(
-                            text = "Muse Multi v2.1.0",
+                            text = "Muse Multi v2.2.0",
                             style = MaterialTheme.typography.labelLarge,
                             color = MuseColors.Ink,
                             maxLines = 1
@@ -415,6 +423,99 @@ private fun AccountsPage(
                             },
                             fontWeight = FontWeight.Bold
                         )
+                    }
+                }
+            }
+        }
+
+        item(key = "backup_section", contentType = "backup_section") {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MuseColors.SurfaceWhite,
+                border = BorderStroke(1.dp, MuseColors.BorderSubtle),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Backup & Restore Akun",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MuseColors.Ink,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = "Simpan daftar akun & pengaturan ke file JSON. " +
+                            "Sesi login tidak ikut, jadi akun hasil restore perlu login ulang.",
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                        color = MuseColors.TextMuted
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Surface(
+                            onClick = onBackupClick,
+                            shape = RoundedCornerShape(12.dp),
+                            color = MuseColors.Teal,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 10.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Backup,
+                                    contentDescription = "Backup akun",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Backup",
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = FontWeight.ExtraBold
+                                    ),
+                                    color = Color.White
+                                )
+                            }
+                        }
+                        Surface(
+                            onClick = onRestoreClick,
+                            shape = RoundedCornerShape(12.dp),
+                            color = MuseColors.Yellow,
+                            border = BorderStroke(1.dp, MuseColors.Ink),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 10.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Restore,
+                                    contentDescription = "Restore akun",
+                                    tint = MuseColors.Ink,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Restore",
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = FontWeight.ExtraBold
+                                    ),
+                                    color = MuseColors.Ink
+                                )
+                            }
+                        }
                     }
                 }
             }

@@ -1,4 +1,4 @@
-# Muse Multi Unified v2.1.0
+# Muse Multi Unified v2.2.0
 
 Satu proyek terpadu untuk membuka banyak akun Muse (muse.ai) sekaligus — tiap akun login sendiri-sendiri dan sesinya tidak saling menimpa — untuk **Windows** dan **Android**.
 
@@ -9,6 +9,10 @@ Versi terpadu ini mengintegrasikan ulang fitur dari tiga sumber:
 3. **Android `muse-multi` v1.3.1** (Kotlin + Jetpack Compose) — isolasi profil WebView (`ProfileStore`), halaman Akun/Monitor/Sesi, telemetri, kuota Weekly + Additional otomatis, deteksi nama companion, notifikasi pesan masuk & approval, status VM/sesi kedaluwarsa, scheduled tasks (MUSE OPS), floating switcher + quick-bar Chats/Search/Settings.
 
 Fitur-fitur tersebut disatukan supaya saling mengisi: identitas akun (nama + email), kuota, status operasional (unread, approval, VM, scheduled tasks), dan pemantauan (Monitor/Sesi) tersedia di kedua platform sejauh masuk akal untuk platformnya. Rincian per fitur ada di [docs/FEATURE_MATRIX.md](docs/FEATURE_MATRIX.md).
+
+## Yang baru di v2.2.0
+
+- **Backup & restore akun** di Windows dan Android dengan format file JSON yang sama, jadi backup dari satu platform bisa di-restore di platform lain. Restore bersifat menggabung (akun yang sudah ada dilewati). Sesi login/cookie tidak ikut diekspor demi keamanan, jadi akun hasil restore perlu login ulang.
 
 ## Yang baru di v2.1.0
 
