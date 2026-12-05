@@ -13,6 +13,8 @@ package com.museai.container
  *     app/src/main/java/com/museai/container/DownloadLogic.kt \
  *     app/src/main/java/com/museai/container/UpdateLogic.kt \
  *     app/src/main/java/com/museai/container/BackupLogic.kt \
+ *     app/src/main/java/com/museai/container/OpsDiagnosticsLogic.kt \
+ *     app/src/main/java/com/museai/container/ui/Models.kt \
  *     app/src/test/java/com/museai/container/PureLogicChecks.kt \
  *     -include-runtime -d /tmp/pure-logic-checks.jar
  *   java -jar /tmp/pure-logic-checks.jar
@@ -125,6 +127,29 @@ fun main() {
     check(AccountStatsLogic.formatApprovalValue(apprPartial, 3) == "2 (2/3)")
     val apprFull = AccountStatsLogic.approvalSummary(listOf(0, 1))
     check(AccountStatsLogic.formatApprovalValue(apprFull, 2) == "1")
+
+    // --- Diagnostik ops aman (v2.3.3) ---
+    val diag = OpsDiagnosticsLogic.sanitize(
+        checkedAtEpochMs = 123L,
+        sessionHttpStatus = 200,
+        sessionTopKeys = listOf("user", "vm", "seseorang@contoh.id", "token1234567"),
+        candidateMarkers = listOf(
+            "testid:hatch-status-panel",
+            "aria:Approvals for seseorang@contoh.id",
+            "aria:Chat dengan Budi",
+            "title:VM status 081234567890"
+        ),
+        legacyPanelPresent = false
+    )
+    check(diag.sessionHttpStatus == 200)
+    check(diag.sessionTopKeys == listOf("user", "vm"))
+    check(diag.candidateMarkers == listOf("testid:hatch-status-panel"))
+    check(OpsDiagnosticsLogic.sanitize(1L, 999, emptyList(), emptyList(), true)
+        .sessionHttpStatus == null)
+    val diagText = OpsDiagnosticsLogic.formatForCopy(diag, "05 Des 2026 13:55")
+    check(diagText.contains("HTTP /api/session: 200"))
+    check(!diagText.contains("@"))
+    check(!diagText.contains("Budi"))
 
     // --- Unduhan blob/data ---
     check(DownloadLogic.isAllowedMimeType("application/pdf"))

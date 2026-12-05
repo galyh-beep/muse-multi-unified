@@ -50,6 +50,21 @@ data class MuseUsageQuota(
     val syncedAtText: String = ""
 )
 
+/**
+ * Diagnostik ops terakhir per akun (v2.3.3): HANYA metadata
+ * struktural tersanitasi (status HTTP /api/session, nama key tingkat
+ * atas tanpa nilai, penanda DOM kandidat ops, keberadaan panel lama).
+ * Tidak pernah berisi email/token/cookie/isi chat/nama akun.
+ */
+@Immutable
+data class OpsDiagnostics(
+    val checkedAtEpochMs: Long = 0L,
+    val sessionHttpStatus: Int? = null,
+    val sessionTopKeys: List<String> = emptyList(),
+    val candidateMarkers: List<String> = emptyList(),
+    val legacyPanelPresent: Boolean = false
+)
+
 @Immutable
 data class MuseAccount(
     val id: String,
@@ -71,6 +86,8 @@ data class MuseAccount(
     val pendingApprovalsCount: Int? = null,
     /** Epoch ms terakhir probe ops (VM/panel) dicoba; 0 = belum pernah. */
     val opsCheckedAtEpochMs: Long = 0L,
+    /** Diagnostik ops tersanitasi terakhir; null = belum pernah. */
+    val opsDiagnostics: OpsDiagnostics? = null,
     val scheduledTasks: List<String> = emptyList(),
     // v2.0.0 — field baru; data lama tanpa field ini dimuat dengan
     // default kosong/false/0 (migrasi aman di AccountRepository).

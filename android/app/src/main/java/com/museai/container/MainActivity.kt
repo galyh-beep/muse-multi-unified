@@ -327,6 +327,15 @@ class MainActivity : ComponentActivity() {
                                         )
                                     }
                                 },
+                                onOpsDiagnostics = { diagnostics ->
+                                    updateAccountField(account.id) {
+                                        it.copy(
+                                            opsDiagnostics = diagnostics,
+                                            opsCheckedAtEpochMs =
+                                                diagnostics.checkedAtEpochMs
+                                        )
+                                    }
+                                },
                                 onEmailDetected = { detected ->
                                     // Email manual tidak pernah ditimpa auto.
                                     updateAccountField(account.id) { item ->

@@ -4,6 +4,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -45,11 +46,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.museai.container.AccountStatsLogic
+import com.museai.container.OpsDiagnosticsLogic
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -893,6 +898,19 @@ private fun AccountOpsSummaryCard(
         }
     }
     val accountsWithTasks = remember(accounts) { accounts.filter { it.scheduledTasks.isNotEmpty() } }
+    val latestDiagnostics = remember(accounts) {
+        accounts.mapNotNull { it.opsDiagnostics }
+            .maxByOrNull { it.checkedAtEpochMs }
+    }
+    val diagnosticsText = remember(latestDiagnostics) {
+        latestDiagnostics?.let { diag ->
+            val formatted = SimpleDateFormat(
+                "dd MMM yyyy HH:mm", Locale("id", "ID")
+            ).format(Date(diag.checkedAtEpochMs))
+            OpsDiagnosticsLogic.formatForCopy(diag, formatted)
+        }
+    }
+    val clipboardManager = LocalClipboardManager.current
 
     MuseCard(
         shape = RoundedCornerShape(20.dp),
@@ -968,6 +986,59 @@ private fun AccountOpsSummaryCard(
                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
                 color = MuseColors.TextMuted
             )
+
+            Text(
+                text = "DIAGNOSTIK OPS (AMAN DIBAGIKAN)",
+                style = MaterialTheme.typography.labelMedium.copy(
+                    letterSpacing = 0.5.sp, fontSize = 10.sp
+                ),
+                color = MuseColors.TextMuted
+            )
+            if (diagnosticsText == null) {
+                Text(
+                    text = "Belum ada diagnostik. Buka satu akun dulu, " +
+                        "lalu kembali ke Monitor.",
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 11.sp
+                    ),
+                    color = MuseColors.TextSecondary
+                )
+            } else {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MuseColors.CanvasBg.copy(alpha = 0.7f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = diagnosticsText,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = 10.sp,
+                            fontFamily = FontFamily.Monospace
+                        ),
+                        color = MuseColors.TextSecondary,
+                        modifier = Modifier.padding(
+                            horizontal = 10.dp, vertical = 8.dp
+                        )
+                    )
+                }
+                Surface(
+                    shape = CircleShape,
+                    color = MuseColors.YellowBg,
+                    border = BorderStroke(1.5.dp, MuseColors.Ink),
+                    modifier = Modifier.clickable {
+                        clipboardManager.setText(AnnotatedString(diagnosticsText))
+                    }
+                ) {
+                    Text(
+                        text = "Salin diagnostik",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MuseColors.Ink,
+                        modifier = Modifier.padding(
+                            horizontal = 12.dp, vertical = 6.dp
+                        )
+                    )
+                }
+            }
 
             Text(
                 text = "JADWAL TUGAS TERKIRIM",

@@ -29,6 +29,7 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.museai.container.ui.MuseAccount
 import com.museai.container.ui.MuseUsageQuota
+import com.museai.container.ui.OpsDiagnostics
 import org.json.JSONObject
 import java.io.File
 
@@ -44,6 +45,8 @@ class MuseWebViewManager {
     private val approvalsCallbacks = mutableMapOf<String, (Int?) -> Unit>()
     private val scheduledTasksCallbacks = mutableMapOf<String, (List<String>) -> Unit>()
     private val emailCallbacks = mutableMapOf<String, (String) -> Unit>()
+    private val opsDiagnosticsCallbacks =
+        mutableMapOf<String, (OpsDiagnostics) -> Unit>()
     private var appContext: Context? = null
 
     fun setAccountEventCallbacks(
@@ -53,7 +56,8 @@ class MuseWebViewManager {
         onIncomingMessage: (String) -> Unit,
         onApprovalsUpdated: (Int?) -> Unit,
         onScheduledTasksUpdated: (List<String>) -> Unit,
-        onEmailDetected: (String) -> Unit = {}
+        onEmailDetected: (String) -> Unit = {},
+        onOpsDiagnostics: (OpsDiagnostics) -> Unit = {}
     ) {
         identityCallbacks[accountId] = onIdentityDetected
         sessionStatusCallbacks[accountId] = onSessionStatus
@@ -61,6 +65,7 @@ class MuseWebViewManager {
         approvalsCallbacks[accountId] = onApprovalsUpdated
         scheduledTasksCallbacks[accountId] = onScheduledTasksUpdated
         emailCallbacks[accountId] = onEmailDetected
+        opsDiagnosticsCallbacks[accountId] = onOpsDiagnostics
     }
 
     fun triggerWebAction(accountId: String, testId: String): Boolean {
@@ -598,9 +603,52 @@ class MuseWebViewManager {
 
         @JavascriptInterface
         fun onSessionStatus(vmState: String?, vmName: String?, expired: Boolean) {
-            val cleanState = vmState?.trim()?.takeIf { it.isNotEmpty() }
-            val cleanName = vmName?.trim()?.takeIf { it.isNotEmpty() }
+            // State hanya nilai generik allowlist; nama VM hanya token
+            // identifier-ish. Nilai bebas dari halaman tidak diteruskan.
+            val rawState = vmState?.trim()?.lowercase().orEmpty()
+            val cleanState = rawState.takeIf { it in GENERIC_VM_STATES }
+                ?: "unknown"
+            val cleanName = OpsDiagnosticsLogic
+                .sanitizeToken(vmName, 48)
+                .takeIf { it.isNotEmpty() && !it.contains(' ') }
             postToWebView { sessionStatusCallbacks[accountId]?.invoke(cleanState, cleanName, expired) }
+        }
+
+        /**
+         * Diagnostik ops tersanitasi dari JS (v2.3.3): status HTTP
+         * /api/session, nama key tingkat atas (tanpa nilai), penanda
+         * DOM kandidat ops, keberadaan panel lama. Disanitasi ulang
+         * ketat di native sebelum diteruskan/disimpan.
+         */
+        @JavascriptInterface
+        fun onOpsDiagnostics(jsonPayload: String) {
+            val parsed = runCatching {
+                val obj = JSONObject(jsonPayload)
+                fun stringList(key: String): List<String> =
+                    obj.optJSONArray(key)?.let { arr ->
+                        buildList(arr.length()) {
+                            for (i in 0 until arr.length()) {
+                                add(arr.optString(i, ""))
+                            }
+                        }
+                    } ?: emptyList()
+                OpsDiagnosticsLogic.sanitize(
+                    checkedAtEpochMs = System.currentTimeMillis(),
+                    sessionHttpStatus = if (
+                        obj.has("sessionHttpStatus") &&
+                        !obj.isNull("sessionHttpStatus")
+                    ) {
+                        obj.optInt("sessionHttpStatus")
+                    } else {
+                        null
+                    },
+                    sessionTopKeys = stringList("sessionTopKeys"),
+                    candidateMarkers = stringList("candidateMarkers"),
+                    legacyPanelPresent =
+                        obj.optBoolean("legacyPanelPresent", false)
+                )
+            }.getOrNull() ?: return
+            postToWebView { opsDiagnosticsCallbacks[accountId]?.invoke(parsed) }
         }
 
         @JavascriptInterface
@@ -704,6 +752,14 @@ class MuseWebViewManager {
 
     companion object {
         private const val MAX_WARM_WEBVIEWS = 3
+
+        /** State VM generik yang boleh diteruskan dari halaman. */
+        private val GENERIC_VM_STATES = setOf(
+            "live", "running", "active", "online", "ready", "healthy",
+            "idle", "busy", "starting", "pending", "sleeping", "stopped",
+            "inactive", "offline", "degraded", "error", "failed",
+            "expired", "unknown"
+        )
 
         /**
          * Pembaca email akun (v2.0.0, pola email.js Windows v1.2.0 /
@@ -1244,16 +1300,109 @@ class MuseWebViewManager {
               };
 
 
-              // Probe VM defensif: cari field state/name di root dan
-              // nested object umum (vm/session/machine/container/runtime).
-              // Hanya state/name VM yang dikirim; email/token/isi pesan
-              // tidak pernah dicatat atau diteruskan dari sini.
-              function findVmInfo(obj, depth, vmContext, found) {
+              // --- Pemindaian ops luas + diagnostik aman (v2.3.3) ---
+              // Hanya nilai generik yang diteruskan ke native: state VM
+              // dari allowlist dan jumlah approval. Diagnostik hanya
+              // metadata struktural (status HTTP, nama key tanpa nilai,
+              // penanda DOM kandidat ops). Email/token/cookie/isi chat/
+              // nama akun tidak pernah disimpan atau ditampilkan.
+              var GENERIC_VM_STATES = {
+                live: 1, running: 1, active: 1, online: 1, ready: 1,
+                healthy: 1, idle: 1, busy: 1, starting: 1, pending: 1,
+                sleeping: 1, stopped: 1, inactive: 1, offline: 1,
+                degraded: 1, error: 1, failed: 1, expired: 1
+              };
+              var OPS_KEYWORD_RE = /(approval|pending|scheduled|cron|container|machine|runtime|status|vm)/i;
+
+              function sanitizeDiagToken(raw, maxLen) {
+                var value = String(raw == null ? '' : raw).trim();
+                if (!value) return '';
+                if (/[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+/.test(value)) return '';
+                if (/\d{7,}/.test(value)) return '';
+                var cleaned = value
+                  .replace(/[^A-Za-z0-9 _.:/\-]/g, ' ')
+                  .replace(/\s+/g, ' ')
+                  .trim()
+                  .slice(0, maxLen)
+                  .trim();
+                if (!cleaned) return '';
+                if (/@/.test(cleaned) || /\d{7,}/.test(cleaned)) return '';
+                return cleaned;
+              }
+
+              function collectOpsMarkers() {
+                var markers = [];
+                var seen = {};
+                try {
+                  var els = document.querySelectorAll(
+                    '[data-testid], [aria-label], [title]'
+                  );
+                  var limit = Math.min(els.length, 1500);
+                  for (var i = 0; i < limit && markers.length < 20; i++) {
+                    var el = els[i];
+                    var attrs = [
+                      ['testid', el.getAttribute('data-testid')],
+                      ['aria', el.getAttribute('aria-label')],
+                      ['title', el.getAttribute('title')]
+                    ];
+                    for (var a = 0; a < attrs.length; a++) {
+                      var attrValue = attrs[a][1];
+                      if (!attrValue || !OPS_KEYWORD_RE.test(attrValue)) continue;
+                      var marker = sanitizeDiagToken(
+                        attrs[a][0] + ':' + attrValue, 72
+                      );
+                      if (marker && OPS_KEYWORD_RE.test(marker) && !seen[marker]) {
+                        seen[marker] = 1;
+                        markers.push(marker);
+                        if (markers.length >= 20) break;
+                      }
+                    }
+                  }
+                } catch (e) {}
+                return markers;
+              }
+
+              function emitOpsDiagnostics() {
+                try {
+                  if (!window.__museOpsDiag) {
+                    window.__museOpsDiag = {
+                      sessionHttpStatus: null,
+                      sessionTopKeys: []
+                    };
+                  }
+                  var payload = {
+                    sessionHttpStatus: window.__museOpsDiag.sessionHttpStatus,
+                    sessionTopKeys: window.__museOpsDiag.sessionTopKeys,
+                    candidateMarkers: collectOpsMarkers(),
+                    legacyPanelPresent: !!document.querySelector(
+                      '[data-testid="hatch-status-panel-sliding-surface"]'
+                    )
+                  };
+                  var key = JSON.stringify(payload);
+                  if (key === window.__museLastOpsDiag) return;
+                  window.__museLastOpsDiag = key;
+                  if (window.MuseContainerBridge &&
+                      window.MuseContainerBridge.onOpsDiagnostics) {
+                    window.MuseContainerBridge.onOpsDiagnostics(key);
+                  }
+                } catch (e) {}
+              }
+              window.__museEmitOpsDiagnostics = emitOpsDiagnostics;
+
+              function genericVmState(raw) {
+                var value = String(raw == null ? '' : raw).trim().toLowerCase();
+                return GENERIC_VM_STATES[value] ? value : '';
+              }
+
+              // Cari state VM + jumlah approval secara rekursif dari
+              // key yang mengandung vm/container/machine/runtime/
+              // approval/pending/scheduled/cron. Nilai selain state
+              // generik dan angka approval tidak diteruskan.
+              function scanOpsObject(obj, depth, vmContext, found) {
                 if (!obj || typeof obj !== 'object' || depth > 6) return found;
                 if (Array.isArray(obj)) {
-                  for (var a = 0; a < obj.length; a++) {
-                    findVmInfo(obj[a], depth + 1, vmContext, found);
-                    if (found.state && found.name) return found;
+                  for (var a = 0; a < obj.length && a < 50; a++) {
+                    scanOpsObject(obj[a], depth + 1, vmContext, found);
                   }
                   return found;
                 }
@@ -1262,38 +1411,134 @@ class MuseWebViewManager {
                   var key = keys[i];
                   var value = obj[key];
                   var keyLower = String(key).toLowerCase();
-                  if (typeof value === 'string' && value.trim()) {
+                  var isVmKey = /(vm|container|machine|runtime)/.test(keyLower);
+                  if (typeof value === 'string') {
                     if (!found.state &&
-                        (keyLower === 'vm_state' || keyLower === 'vmstate' ||
-                         (vmContext && (keyLower === 'status' || keyLower === 'state')))) {
-                      found.state = value.trim();
-                    } else if (!found.name &&
+                        (isVmKey || vmContext) &&
+                        /(state|status|health|phase)/.test(keyLower)) {
+                      found.state = genericVmState(value);
+                    } else if (!found.state && vmContext &&
+                        (keyLower === 'state' || keyLower === 'status')) {
+                      found.state = genericVmState(value);
+                    }
+                    if (!found.name &&
                         (keyLower === 'vm_name' || keyLower === 'vmname' ||
-                         (vmContext && keyLower === 'name'))) {
-                      found.name = value.trim();
+                         keyLower === 'container_name' ||
+                         keyLower === 'machine_name')) {
+                      var nm = sanitizeDiagToken(value, 48);
+                      if (nm && nm.indexOf(' ') === -1) found.name = nm;
+                    }
+                  }
+                  if (found.approvals === null) {
+                    if (typeof value === 'number' && isFinite(value) &&
+                        /approval/.test(keyLower) &&
+                        /(pending|count|total|unread|waiting)/.test(keyLower)) {
+                      found.approvals = Math.max(0, Math.floor(value));
+                    } else if (Array.isArray(value) &&
+                        /(pending_?approvals|approvals_?pending)/.test(keyLower)) {
+                      found.approvals = value.length;
                     }
                   }
                   if (value && typeof value === 'object') {
-                    var childContext = vmContext ||
-                      /(^|_)(vm|machine|container|runtime|session)(_|$)/i.test(key) ||
-                      /^(vm|machine|container|runtime|session)$/i.test(key);
-                    findVmInfo(value, depth + 1, childContext, found);
+                    scanOpsObject(
+                      value, depth + 1, vmContext || isVmKey, found
+                    );
                   }
-                  if (found.state && found.name) return found;
                 }
                 return found;
               }
 
-              function emitSessionStatus(data, httpStatus) {
-                try { emitEmailFromObject(data, 0, true); } catch (e) {}
-                var info = findVmInfo(data, 0, false, { state: '', name: '' });
-                if (window.MuseContainerBridge && window.MuseContainerBridge.onSessionStatus) {
+              function emitOpsFound(found, httpStatus, isSession) {
+                if (found.state &&
+                    window.MuseContainerBridge &&
+                    window.MuseContainerBridge.onSessionStatus) {
                   window.MuseContainerBridge.onSessionStatus(
-                    info.state ? String(info.state) : 'unknown',
-                    info.name ? String(info.name) : '',
-                    httpStatus === 401
+                    found.state, found.name || '', httpStatus === 401
+                  );
+                } else if (isSession &&
+                    window.MuseContainerBridge &&
+                    window.MuseContainerBridge.onSessionStatus) {
+                  window.MuseContainerBridge.onSessionStatus(
+                    'unknown', '', httpStatus === 401
                   );
                 }
+                if (found.approvals !== null) {
+                  window.__museApprovalsFromNetworkAt = Date.now();
+                }
+                if (found.approvals !== null &&
+                    window.__museLastApprovals !== found.approvals &&
+                    window.MuseContainerBridge &&
+                    window.MuseContainerBridge.onApprovalsUpdated) {
+                  window.__museLastApprovals = found.approvals;
+                  window.MuseContainerBridge.onApprovalsUpdated(found.approvals);
+                }
+              }
+
+              function scanOpsText(text) {
+                var found = { state: '', name: '', approvals: null };
+                if (!text) return found;
+                var slice = text.slice(0, 262144);
+                var stateMatch = slice.match(
+                  /"(?:vm_state|vmState|container_?status|container_?state|machine_?status|runtime_?status|runtime_?state)"\s*:\s*"([A-Za-z_\-]{2,24})"/
+                );
+                if (stateMatch) found.state = genericVmState(stateMatch[1]);
+                var apprMatch = slice.match(
+                  /"(?:pending_?approvals?_?count|pendingApprovalsCount|approvals?_?pending_?count|approval_?count)"\s*:\s*(\d{1,4})/
+                );
+                if (apprMatch) {
+                  found.approvals = parseInt(apprMatch[1], 10);
+                }
+                return found;
+              }
+
+              function scanOpsPayload(text, httpStatus, isSession) {
+                if (!text) {
+                  if (isSession) {
+                    emitOpsFound(
+                      { state: '', name: '', approvals: null },
+                      httpStatus, true
+                    );
+                  }
+                  return;
+                }
+                var slice = text.slice(0, 262144);
+                var parsed = null;
+                try { parsed = JSON.parse(slice); } catch (e) {}
+                if (parsed && typeof parsed === 'object') {
+                  if (isSession) {
+                    try { emitEmailFromObject(parsed, 0, true); } catch (e) {}
+                    if (!window.__museOpsDiag) {
+                      window.__museOpsDiag = {
+                        sessionHttpStatus: null, sessionTopKeys: []
+                      };
+                    }
+                    window.__museOpsDiag.sessionHttpStatus = httpStatus;
+                    window.__museOpsDiag.sessionTopKeys = Array.isArray(parsed)
+                      ? []
+                      : Object.keys(parsed).map(function(k) {
+                          return sanitizeDiagToken(k, 48);
+                        }).filter(function(k) {
+                          return k && k.indexOf(' ') === -1;
+                        }).slice(0, 30);
+                  }
+                  var found = scanOpsObject(
+                    parsed, 0, false,
+                    { state: '', name: '', approvals: null }
+                  );
+                  emitOpsFound(found, httpStatus, isSession);
+                } else {
+                  if (isSession) {
+                    if (!window.__museOpsDiag) {
+                      window.__museOpsDiag = {
+                        sessionHttpStatus: null, sessionTopKeys: []
+                      };
+                    }
+                    window.__museOpsDiag.sessionHttpStatus = httpStatus;
+                    window.__museOpsDiag.sessionTopKeys = [];
+                  }
+                  emitOpsFound(scanOpsText(slice), httpStatus, isSession);
+                }
+                if (isSession) emitOpsDiagnostics();
               }
 
               // Probe aktif sekali per pemuatan halaman (guard in-flight
@@ -1308,18 +1553,36 @@ class MuseWebViewManager {
                 var rawFetch = window.__museRawFetch || window.fetch.bind(window);
                 rawFetch('/api/session', { credentials: 'same-origin' })
                   .then(function(res) {
-                    return res.json().then(function(data) {
-                      emitSessionStatus(data, res.status);
+                    return res.text().then(function(txt) {
+                      scanOpsPayload(txt, res.status, true);
                     }).catch(function() {
-                      emitSessionStatus(null, res.status);
+                      scanOpsPayload('', res.status, true);
                     });
                   })
                   .catch(function() {
-                    emitSessionStatus(null, 0);
+                    scanOpsPayload('', 0, true);
                   })
                   .then(function() {
                     window.__museSessionProbeInFlight = false;
                   });
+              }
+
+              function isSameOriginUrl(url) {
+                if (!url) return false;
+                if (url.charAt(0) === '/') return true;
+                try {
+                  return new URL(url, location.href).hostname === location.hostname;
+                } catch (e) {
+                  return url.indexOf('muse.ai') !== -1;
+                }
+              }
+
+              function shouldScanOpsUrl(url) {
+                if (!isSameOriginUrl(url)) return false;
+                if (/\/api\/falco/.test(url)) return false;
+                if (/(chat|message|stream|run|agent)/i.test(url) &&
+                    url.indexOf('/api/session') === -1) return false;
+                return true;
               }
 
               if (!window.__museRawFetch) {
@@ -1329,15 +1592,33 @@ class MuseWebViewManager {
                   var url = typeof args[0] === 'string' ? args[0] : (args[0] && args[0].url) || '';
                   var res = await window.__museRawFetch.apply(window, args);
                   try {
-                    if (url && url.indexOf('/api/session') !== -1) {
-                      var sClone = res.clone();
-                      sClone.json().then(function(sData) {
-                        emitSessionStatus(sData, res.status);
+                    var isSession = url.indexOf('/api/session') !== -1;
+                    var contentType = '';
+                    try {
+                      contentType = res.headers.get('content-type') || '';
+                    } catch (e) {}
+                    var scannableType = !contentType ||
+                      /(json|text\/plain|text\/x-component)/i.test(contentType);
+                    var contentLength = 0;
+                    try {
+                      contentLength = parseInt(
+                        res.headers.get('content-length') || '0', 10
+                      ) || 0;
+                    } catch (e) {}
+                    if (!isSession && contentLength > 1048576) {
+                      scannableType = false;
+                    }
+                    if (shouldScanOpsUrl(url) && scannableType) {
+                      var opsClone = res.clone();
+                      opsClone.text().then(function(txt) {
+                        scanOpsPayload(txt, res.status, isSession);
                       }).catch(function() {
-                        emitSessionStatus(null, res.status);
+                        if (isSession) scanOpsPayload('', res.status, true);
                       });
-                    } else if (res.status === 401 && url && url.indexOf('muse.ai') !== -1) {
-                      emitSessionStatus(null, 401);
+                    } else if (res.status === 401 && isSameOriginUrl(url)) {
+                      emitOpsFound(
+                        { state: '', name: '', approvals: null }, 401, true
+                      );
                     }
                     if (url && (url === '/' || url.indexOf('muse.ai/') !== -1) && url.indexOf('/api/falco') === -1) {
                       var clone = res.clone();
@@ -1355,6 +1636,40 @@ class MuseWebViewManager {
                     }
                   } catch (e) {}
                   return res;
+                };
+              }
+
+              if (window.XMLHttpRequest && !window.__museXhrHooked) {
+                window.__museXhrHooked = true;
+                var origOpen = XMLHttpRequest.prototype.open;
+                XMLHttpRequest.prototype.open = function(method, url) {
+                  try { this.__museOpsUrl = String(url || ''); } catch (e) {}
+                  return origOpen.apply(this, arguments);
+                };
+                var origSend = XMLHttpRequest.prototype.send;
+                XMLHttpRequest.prototype.send = function() {
+                  try {
+                    var xhr = this;
+                    xhr.addEventListener('load', function() {
+                      try {
+                        var url = xhr.__museOpsUrl || '';
+                        if (!shouldScanOpsUrl(url)) return;
+                        if (xhr.responseType && xhr.responseType !== 'text' &&
+                            xhr.responseType !== 'json') return;
+                        var txt = '';
+                        if (xhr.responseType === 'json' && xhr.response) {
+                          txt = JSON.stringify(xhr.response);
+                        } else {
+                          txt = xhr.responseText || '';
+                        }
+                        scanOpsPayload(
+                          txt, xhr.status,
+                          url.indexOf('/api/session') !== -1
+                        );
+                      } catch (e) {}
+                    });
+                  } catch (e) {}
+                  return origSend.apply(this, arguments);
                 };
               }
 
@@ -1402,26 +1717,77 @@ class MuseWebViewManager {
                   } catch (e) {}
                 }
 
+                function approvalCountFromText(text) {
+                  if (!text) return null;
+                  var m = String(text).match(
+                    /approvals?\s*(?:\((\d{1,3})\)|[:\-]?\s*(\d{1,3})\b)/i
+                  );
+                  if (!m) return null;
+                  return parseInt(m[1] || m[2], 10);
+                }
+
+                function detectApprovalCountBroad(panel) {
+                  if (panel) {
+                    var fromPanel = approvalCountFromText(panel.innerText || '');
+                    if (fromPanel !== null) return fromPanel;
+                  }
+                  try {
+                    var candidates = document.querySelectorAll(
+                      '[data-testid*="approval" i], [aria-label*="approval" i], ' +
+                      '[title*="approval" i]'
+                    );
+                    var limit = Math.min(candidates.length, 80);
+                    for (var i = 0; i < limit; i++) {
+                      var el = candidates[i];
+                      var sources = [
+                        el.getAttribute('aria-label') || '',
+                        el.getAttribute('title') || '',
+                        el.getAttribute('data-testid') || '',
+                        el.innerText || el.textContent || ''
+                      ];
+                      for (var s = 0; s < sources.length; s++) {
+                        var count = approvalCountFromText(sources[s]);
+                        if (count !== null) return count;
+                      }
+                      var ownText = (el.innerText || el.textContent || '').trim();
+                      if (/^\d{1,3}$/.test(ownText)) {
+                        return parseInt(ownText, 10);
+                      }
+                    }
+                    var regions = document.querySelectorAll(
+                      'header, nav, aside, [role="navigation"], [role="banner"]'
+                    );
+                    for (var r = 0; r < regions.length && r < 12; r++) {
+                      var regionCount = approvalCountFromText(
+                        regions[r].innerText || ''
+                      );
+                      if (regionCount !== null) return regionCount;
+                    }
+                  } catch (e) {}
+                  return null;
+                }
+
                 function detectPanelState() {
                   try {
                     var panel = document.querySelector('[data-testid="hatch-status-panel-sliding-surface"]');
-                    if (!panel) {
-                      // Unknown eksplisit (-1 -> null di native),
-                      // bukan diam yang terbaca sebagai 0.
-                      if (window.__museLastApprovals !== -1 &&
-                          window.MuseContainerBridge && window.MuseContainerBridge.onApprovalsUpdated) {
-                        window.__museLastApprovals = -1;
-                        window.MuseContainerBridge.onApprovalsUpdated(-1);
+                    var broadCount = detectApprovalCountBroad(panel);
+                    var apprCount = broadCount === null ? -1 : broadCount;
+                    // Unknown DOM tidak menimpa angka yang baru terbaca
+                    // dari respons jaringan (maks 10 menit).
+                    var networkFresh = window.__museApprovalsFromNetworkAt &&
+                      Date.now() - window.__museApprovalsFromNetworkAt < 600000;
+                    if (apprCount !== -1 || !networkFresh) {
+                      if (apprCount !== window.__museLastApprovals &&
+                          window.MuseContainerBridge &&
+                          window.MuseContainerBridge.onApprovalsUpdated) {
+                        window.__museLastApprovals = apprCount;
+                        window.MuseContainerBridge.onApprovalsUpdated(apprCount);
                       }
-                      return;
                     }
-                    var text = panel.innerText || '';
-                    var apprMatch = text.match(/Approvals?\s*\(?(\d+)\)?/i);
-                    var apprCount = apprMatch ? parseInt(apprMatch[1], 10) : -1;
-                    if (apprCount !== window.__museLastApprovals && window.MuseContainerBridge && window.MuseContainerBridge.onApprovalsUpdated) {
-                      window.__museLastApprovals = apprCount;
-                      window.MuseContainerBridge.onApprovalsUpdated(apprCount);
+                    if (window.__museEmitOpsDiagnostics) {
+                      window.__museEmitOpsDiagnostics();
                     }
+                    if (!panel) return;
                     var tasks = [];
                     var headings = panel.querySelectorAll('h3');
                     for (var i = 0; i < headings.length; i++) {

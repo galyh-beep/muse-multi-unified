@@ -70,6 +70,37 @@ class AccountRepository(context: Context) {
                                 null
                             },
                             opsCheckedAtEpochMs = obj.optLong("opsCheckedAtEpochMs", 0L),
+                            opsDiagnostics = obj.optJSONObject("opsDiagnostics")?.let { d ->
+                                OpsDiagnosticsLogic.sanitize(
+                                    checkedAtEpochMs = d.optLong("checkedAtEpochMs", 0L),
+                                    sessionHttpStatus = if (
+                                        d.has("sessionHttpStatus") &&
+                                        !d.isNull("sessionHttpStatus")
+                                    ) {
+                                        d.optInt("sessionHttpStatus")
+                                    } else {
+                                        null
+                                    },
+                                    sessionTopKeys = d.optJSONArray("sessionTopKeys")
+                                        ?.let { arr ->
+                                            buildList(arr.length()) {
+                                                for (j in 0 until arr.length()) {
+                                                    add(arr.optString(j, ""))
+                                                }
+                                            }
+                                        } ?: emptyList(),
+                                    candidateMarkers = d.optJSONArray("candidateMarkers")
+                                        ?.let { arr ->
+                                            buildList(arr.length()) {
+                                                for (j in 0 until arr.length()) {
+                                                    add(arr.optString(j, ""))
+                                                }
+                                            }
+                                        } ?: emptyList(),
+                                    legacyPanelPresent =
+                                        d.optBoolean("legacyPanelPresent", false)
+                                ).takeIf { it.checkedAtEpochMs > 0L }
+                            },
                             scheduledTasks = obj.optJSONArray("scheduledTasks")?.let { arr ->
                                 buildList(arr.length()) {
                                     for (j in 0 until arr.length()) {
@@ -154,6 +185,40 @@ class AccountRepository(context: Context) {
                     }
                     if (account.opsCheckedAtEpochMs > 0L) {
                         put("opsCheckedAtEpochMs", account.opsCheckedAtEpochMs)
+                    }
+                    account.opsDiagnostics?.let { diag ->
+                        // Sanitasi ulang sebelum simpan: hanya metadata
+                        // struktural yang boleh persisten.
+                        val clean = OpsDiagnosticsLogic.sanitize(
+                            checkedAtEpochMs = diag.checkedAtEpochMs,
+                            sessionHttpStatus = diag.sessionHttpStatus,
+                            sessionTopKeys = diag.sessionTopKeys,
+                            candidateMarkers = diag.candidateMarkers,
+                            legacyPanelPresent = diag.legacyPanelPresent
+                        )
+                        if (clean.checkedAtEpochMs > 0L) {
+                            put(
+                                "opsDiagnostics",
+                                JSONObject().apply {
+                                    put("checkedAtEpochMs", clean.checkedAtEpochMs)
+                                    clean.sessionHttpStatus?.let {
+                                        put("sessionHttpStatus", it)
+                                    }
+                                    put(
+                                        "sessionTopKeys",
+                                        JSONArray(clean.sessionTopKeys)
+                                    )
+                                    put(
+                                        "candidateMarkers",
+                                        JSONArray(clean.candidateMarkers)
+                                    )
+                                    put(
+                                        "legacyPanelPresent",
+                                        clean.legacyPanelPresent
+                                    )
+                                }
+                            )
+                        }
                     }
                     if (account.scheduledTasks.isNotEmpty()) {
                         put("scheduledTasks", JSONArray(account.scheduledTasks))
