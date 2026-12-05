@@ -50,6 +50,8 @@ fun SessionsPage(
     onCloseWarmTab: (MuseAccount) -> Unit,
     onCloseAllWarmTabs: () -> Unit,
     onResetSession: (MuseAccount) -> Unit,
+    themeMode: ThemeMode = ThemeMode.SYSTEM,
+    onThemeModeSelected: (ThemeMode) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val warmAccounts = remember(accounts, warmAccountIds) {
@@ -77,7 +79,9 @@ fun SessionsPage(
                 title = "Sesi & Memori",
                 subtitle = "Kelola tab aktif di RAM & cookie login",
                 telemetry = telemetry,
-                onRefresh = onRefreshTelemetry
+                onRefresh = onRefreshTelemetry,
+                themeMode = themeMode,
+                onThemeModeSelected = onThemeModeSelected
             )
         }
 

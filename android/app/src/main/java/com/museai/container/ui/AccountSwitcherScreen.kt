@@ -40,11 +40,13 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.MoreVert
@@ -55,6 +57,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SettingsBrightness
 import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.AlertDialog
@@ -64,7 +67,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -87,12 +89,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.museai.container.AccountStatsLogic
 import com.museai.container.EmailLogic
 import java.util.Locale
 
 @Composable
 fun AccountSwitcherScreen(
     accounts: List<MuseAccount>,
+    activeAccountId: String? = null,
     selectedHomeTab: HomeTab,
     selectedFilter: AccountFilter,
     telemetry: HomeTelemetry,
@@ -119,6 +123,8 @@ fun AccountSwitcherScreen(
     onCheckUpdate: () -> Unit = {},
     onBackupClick: () -> Unit = {},
     onRestoreClick: () -> Unit = {},
+    themeMode: ThemeMode = ThemeMode.SYSTEM,
+    onThemeModeSelected: (ThemeMode) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var renamingAccount by remember { mutableStateOf<MuseAccount?>(null) }
@@ -157,14 +163,20 @@ fun AccountSwitcherScreen(
                         isUpdateCheckConfigured = isUpdateCheckConfigured,
                         onCheckUpdate = onCheckUpdate,
                         onBackupClick = onBackupClick,
-                        onRestoreClick = onRestoreClick
+                        onRestoreClick = onRestoreClick,
+                        themeMode = themeMode,
+                        onThemeModeSelected = onThemeModeSelected
                     )
 
                     HomeTab.MONITOR -> MonitorPage(
                         accounts = accounts,
+                        activeAccountId = activeAccountId,
+                        warmAccountIds = warmAccountIds,
                         telemetry = telemetry,
                         dailyActivity = dailyActivity,
-                        onRefreshTelemetry = onRefreshTelemetry
+                        onRefreshTelemetry = onRefreshTelemetry,
+                        themeMode = themeMode,
+                        onThemeModeSelected = onThemeModeSelected
                     )
 
                     HomeTab.SESSIONS -> SessionsPage(
@@ -176,7 +188,9 @@ fun AccountSwitcherScreen(
                         onOpenAccount = onOpenAccount,
                         onCloseWarmTab = onCloseWarmTab,
                         onCloseAllWarmTabs = onCloseAllWarmTabs,
-                        onResetSession = { resettingAccount = it }
+                        onResetSession = { resettingAccount = it },
+                        themeMode = themeMode,
+                        onThemeModeSelected = onThemeModeSelected
                     )
                 }
             }
@@ -221,13 +235,13 @@ fun AccountSwitcherScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.Add,
                                     contentDescription = "Tambah Akun",
-                                    tint = MuseColors.Ink,
+                                    tint = MuseColors.OnAccent,
                                     modifier = Modifier.size(20.dp)
                                 )
                                 Text(
                                     text = "Tambah",
                                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                                    color = MuseColors.Ink,
+                                    color = MuseColors.OnAccent,
                                     maxLines = 1
                                 )
                             }
@@ -323,7 +337,9 @@ private fun AccountsPage(
     isUpdateCheckConfigured: Boolean = false,
     onCheckUpdate: () -> Unit = {},
     onBackupClick: () -> Unit = {},
-    onRestoreClick: () -> Unit = {}
+    onRestoreClick: () -> Unit = {},
+    themeMode: ThemeMode = ThemeMode.SYSTEM,
+    onThemeModeSelected: (ThemeMode) -> Unit = {}
 ) {
     val activeCount = remember(accounts) { accounts.count { it.status == AccountStatus.ACTIVE } }
     val newCount = remember(accounts) { accounts.count { it.status == AccountStatus.NEW } }
@@ -364,7 +380,9 @@ private fun AccountsPage(
                 title = "Muse Multi",
                 subtitle = "Multi-Profile Container • muse.ai",
                 telemetry = telemetry,
-                onRefresh = onRefreshTelemetry
+                onRefresh = onRefreshTelemetry,
+                themeMode = themeMode,
+                onThemeModeSelected = onThemeModeSelected
             )
         }
 
@@ -387,7 +405,7 @@ private fun AccountsPage(
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Text(
-                            text = "Muse Multi v2.3.3",
+                            text = "Muse Multi v2.4.0",
                             style = MaterialTheme.typography.labelLarge,
                             color = MuseColors.Ink,
                             maxLines = 1
@@ -556,7 +574,7 @@ private fun AccountsPage(
                             Icon(
                                 imageVector = Icons.Rounded.Search,
                                 contentDescription = "Cari akun",
-                                tint = MuseColors.Ink,
+                                tint = MuseColors.OnAccent,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -575,14 +593,7 @@ private fun AccountsPage(
                         null
                     },
                     shape = RoundedCornerShape(20.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = MuseColors.SurfaceWhite,
-                        unfocusedContainerColor = MuseColors.SurfaceWhite,
-                        focusedBorderColor = MuseColors.Ink,
-                        unfocusedBorderColor = MuseColors.Ink,
-                        focusedTextColor = MuseColors.Ink,
-                        unfocusedTextColor = MuseColors.Ink
-                    )
+                    colors = museOutlinedTextFieldColors()
                 )
 
                 DarkPillFilterDock(
@@ -685,7 +696,7 @@ private fun MobileNavDockItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val contentColor = if (selected) MuseColors.Ink else MuseColors.TextMuted
+    val contentColor = if (selected) MuseColors.OnAccent else MuseColors.TextMuted
     Box(
         modifier = modifier
             .height(50.dp)
@@ -751,7 +762,9 @@ internal fun MonitorHeaderBlock(
     title: String,
     subtitle: String,
     telemetry: HomeTelemetry,
-    onRefresh: () -> Unit
+    onRefresh: () -> Unit,
+    themeMode: ThemeMode = ThemeMode.SYSTEM,
+    onThemeModeSelected: (ThemeMode) -> Unit = {}
 ) {
     // Header sapaan besar bold, status titik warna + teks,
     // tombol ikon lingkaran putih outline + hard shadow.
@@ -835,6 +848,11 @@ internal fun MonitorHeaderBlock(
                 }
             }
 
+            ThemeModeButton(
+                themeMode = themeMode,
+                onThemeModeSelected = onThemeModeSelected
+            )
+
             Surface(
                 onClick = onRefresh,
                 shape = CircleShape,
@@ -856,6 +874,83 @@ internal fun MonitorHeaderBlock(
             }
         }
 
+    }
+}
+
+@Composable
+private fun ThemeModeButton(
+    themeMode: ThemeMode,
+    onThemeModeSelected: (ThemeMode) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val icon = when (themeMode) {
+        ThemeMode.SYSTEM -> Icons.Rounded.SettingsBrightness
+        ThemeMode.LIGHT -> Icons.Rounded.LightMode
+        ThemeMode.DARK -> Icons.Rounded.DarkMode
+    }
+    Box {
+        Surface(
+            onClick = { expanded = true },
+            shape = CircleShape,
+            color = MuseColors.SurfaceWhite,
+            border = BorderStroke(2.dp, MuseColors.Ink),
+            modifier = Modifier.hardShadow(cornerRadius = 24.dp)
+        ) {
+            Box(
+                modifier = Modifier.size(48.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = "Tema: ${themeMode.label}",
+                    tint = MuseColors.Ink,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            containerColor = MuseColors.SurfaceWhite
+        ) {
+            ThemeMode.entries.forEach { mode ->
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = mode.label,
+                            color = MuseColors.Ink
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = when (mode) {
+                                ThemeMode.SYSTEM ->
+                                    Icons.Rounded.SettingsBrightness
+                                ThemeMode.LIGHT -> Icons.Rounded.LightMode
+                                ThemeMode.DARK -> Icons.Rounded.DarkMode
+                            },
+                            contentDescription = null,
+                            tint = MuseColors.Ink
+                        )
+                    },
+                    trailingIcon = if (mode == themeMode) {
+                        {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = "Dipilih",
+                                tint = MuseColors.TealDeep
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                    onClick = {
+                        expanded = false
+                        onThemeModeSelected(mode)
+                    }
+                )
+            }
+        }
     }
 }
 
@@ -906,12 +1001,12 @@ private fun DarkPillFilterDock(
                             style = MaterialTheme.typography.labelLarge.copy(
                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.SemiBold
                             ),
-                            color = if (selected) MuseColors.Ink else MuseColors.TextSecondary,
+                            color = if (selected) MuseColors.OnAccent else MuseColors.TextSecondary,
                             maxLines = 1
                         )
                         Surface(
                             shape = CircleShape,
-                            color = if (selected) MuseColors.Ink else MuseColors.SurfaceSand
+                            color = if (selected) MuseColors.OnAccent else MuseColors.SurfaceSand
                         ) {
                             Text(
                                 text = "$count",
@@ -978,7 +1073,7 @@ private fun AccountProfileCard(
                         Text(
                             text = account.initials,
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = Color.White
+                            color = MuseColors.OnAccent
                         )
                     }
                     if (isWarmInRam) {
@@ -1090,8 +1185,12 @@ private fun AccountProfileCard(
                             )
                         }
 
-                        // Badge kartu ditekan untuk akun yang dibisukan.
-                        if (!account.muted && account.unreadCount > 0) {
+                        // Badge visual tetap tampil walau mute;
+                        // mute hanya menekan notifikasi/launcher.
+                        if (AccountStatsLogic.shouldShowUnreadBadge(
+                                account.unreadCount
+                            )
+                        ) {
                             CompactTagPill(
                                 text = "${account.unreadCount} pesan baru",
                                 bg = MuseColors.PinkBg,
@@ -1784,15 +1883,7 @@ private fun EditEmailDialog(
                             }
                         )
                     },
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = MuseColors.Ink,
-                        unfocusedBorderColor = MuseColors.Ink,
-                        focusedTextColor = MuseColors.Ink,
-                        unfocusedTextColor = MuseColors.Ink,
-                        focusedLabelColor = MuseColors.Teal,
-                        unfocusedLabelColor = MuseColors.TextSecondary,
-                        cursorColor = MuseColors.Teal
-                    ),
+                    colors = museOutlinedTextFieldColors(),
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -1853,7 +1944,7 @@ private fun AccentColorDialog(
                             Icon(
                                 imageVector = Icons.Rounded.Check,
                                 contentDescription = preset.label,
-                                tint = Color.White,
+                                tint = MuseColors.OnAccent,
                                 modifier = Modifier.size(18.dp)
                             )
                         } else {
@@ -1902,15 +1993,7 @@ private fun RenameAccountDialog(
                 onValueChange = { if (it.length <= 32) text = it },
                 singleLine = true,
                 label = { Text("Label Akun") },
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = MuseColors.Ink,
-                    unfocusedBorderColor = MuseColors.Ink,
-                    focusedTextColor = MuseColors.Ink,
-                    unfocusedTextColor = MuseColors.Ink,
-                    focusedLabelColor = MuseColors.Teal,
-                    unfocusedLabelColor = MuseColors.TextSecondary,
-                    cursorColor = MuseColors.Teal
-                ),
+                colors = museOutlinedTextFieldColors(),
                 modifier = Modifier.fillMaxWidth()
             )
         },

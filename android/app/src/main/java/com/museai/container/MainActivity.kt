@@ -16,6 +16,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -37,6 +38,7 @@ import com.museai.container.ui.HomeTelemetry
 import com.museai.container.ui.MuseAccount
 import com.museai.container.ui.MuseUsageQuota
 import com.museai.container.ui.MuseVaultTheme
+import com.museai.container.ui.ThemeMode
 import com.museai.container.ui.WebViewWorkspaceScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -144,6 +146,7 @@ class MainActivity : ComponentActivity() {
         }
     )
     private var isCheckingUpdate by mutableStateOf(false)
+    private var themeMode by mutableStateOf(ThemeMode.SYSTEM)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -154,6 +157,11 @@ class MainActivity : ComponentActivity() {
         accountRepository = AccountRepository(this)
         telemetryCollector = TelemetryCollector(this)
         accounts = accountRepository.loadAccounts()
+        webViewManager.resolveWarmCapacity(this)
+        webViewManager.updatePinnedAccountIds(
+            accounts.filter { it.pinned }.map { it.id }.toSet()
+        )
+        themeMode = accountRepository.loadThemeMode()
         dailyActivity = accountRepository.loadRecentDailyActivity()
         MuseNotificationHelper.ensureChannels(this)
         requestNotificationPermissionIfNeeded()
@@ -168,12 +176,23 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            MuseVaultTheme {
+            val systemDark = isSystemInDarkTheme()
+            val effectiveDark = when (themeMode) {
+                ThemeMode.SYSTEM -> systemDark
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
+            MuseVaultTheme(mode = themeMode) {
                 val activeAccount = accounts.firstOrNull { it.id == activeAccountId }
 
                 // Badge launcher selalu sinkron dengan unread akun
                 // yang tidak dibisukan, apa pun jalur perubahannya.
                 LaunchedEffect(accounts) {
+                    // Akun ter-pin diprioritaskan tetap warm.
+                    webViewManager.updatePinnedAccountIds(
+                        accounts.filter { it.pinned }
+                            .map { it.id }.toSet()
+                    )
                     MuseNotificationHelper.syncLauncherBadge(
                         this@MainActivity,
                         AccountStatsLogic.totalUnreadUnmuted(
@@ -182,8 +201,11 @@ class MainActivity : ComponentActivity() {
                     )
                 }
 
-                LaunchedEffect(activeAccountId, selectedHomeTab) {
-                    configureSystemBars(isHome = activeAccountId == null)
+                LaunchedEffect(activeAccountId, selectedHomeTab, effectiveDark) {
+                    configureSystemBars(
+                        isHome = activeAccountId == null,
+                        dark = effectiveDark
+                    )
                     if (activeAccountId == null) {
                         val isTelemetryTab = selectedHomeTab != HomeTab.ACCOUNTS
                         refreshTelemetry(probeNetwork = telemetry.museOnline == null, checkCookies = true)
@@ -199,6 +221,7 @@ class MainActivity : ComponentActivity() {
                 if (activeAccount == null) {
                     AccountSwitcherScreen(
                         accounts = accounts,
+                        activeAccountId = activeAccountId,
                         selectedHomeTab = selectedHomeTab,
                         selectedFilter = selectedFilter,
                         telemetry = telemetry,
@@ -224,19 +247,14 @@ class MainActivity : ComponentActivity() {
                         onBackupClick = { startBackup() },
                         onRestoreClick = { startRestore() },
                         onCloseWarmTab = { target -> closeWarmTab(target) },
-                        onCloseAllWarmTabs = { closeAllWarmTabs() }
+                        onCloseAllWarmTabs = { closeAllWarmTabs() },
+                        themeMode = themeMode,
+                        onThemeModeSelected = { mode ->
+                            themeMode = mode
+                            accountRepository.saveThemeMode(mode)
+                        }
                     )
 
-                    if (showAddSheet) {
-                        AddAccountSheet(
-                            suggestedLabel = accountRepository.nextSuggestedLabel(accounts),
-                            onDismiss = { showAddSheet = false },
-                            onCreateAndOpen = { label, accentId ->
-                                showAddSheet = false
-                                createAndOpenAccount(label, accentId)
-                            }
-                        )
-                    }
                 } else {
                     WebViewWorkspaceScreen(
                         activeAccount = activeAccount,
@@ -261,30 +279,38 @@ class MainActivity : ComponentActivity() {
                                         )
                                     }
                                 },
-                                onIncomingMessage = { _ ->
+                                onIncomingMessage = { signal ->
                                     // Sinyal balasan terdeteksi (pesan asisten
-                                    // baru / Notification web, sudah di-dedupe
-                                    // di JS). Isi pesan tidak diteruskan.
-                                    // Balasan hari ini selalu dihitung; unread
-                                    // + notifikasi hanya bila akun tidak sedang
-                                    // dibuka, dan notifikasi ditekan bila mute.
+                                    // baru / indikator unread / Notification
+                                    // web, sudah di-dedupe di JS). Yang
+                                    // diteruskan hanya delta angka, bukan isi
+                                    // pesan. Balasan hari ini selalu dihitung;
+                                    // unread + notifikasi hanya bila akun
+                                    // tidak sedang dibuka, dan notifikasi
+                                    // ditekan bila mute. Badge visual tetap
+                                    // tampil untuk akun mute.
+                                    val delta =
+                                        AccountStatsLogic.replySignalDelta(signal)
                                     val isForegroundAccount = activeAccountId == account.id
                                     val current = accounts.firstOrNull { it.id == account.id }
                                     updateAccountField(account.id) { item ->
                                         val (replies, dateKey) =
-                                            AccountStatsLogic.incrementedReplies(
+                                            AccountStatsLogic.incrementedRepliesBy(
                                                 item.repliesToday,
                                                 item.repliesDate,
-                                                accountRepository.todayKey()
+                                                accountRepository.todayKey(),
+                                                delta
                                             )
                                         item.copy(
                                             repliesToday = replies,
                                             repliesDate = dateKey,
-                                            unreadCount = if (isForegroundAccount) {
-                                                item.unreadCount
-                                            } else {
-                                                item.unreadCount + 1
-                                            }
+                                            unreadCount =
+                                                AccountStatsLogic.unreadAfterReplySignal(
+                                                    currentUnread = item.unreadCount,
+                                                    delta = delta,
+                                                    isForegroundAccount =
+                                                        isForegroundAccount
+                                                )
                                         )
                                     }
                                     if (!isForegroundAccount && current?.muted != true) {
@@ -328,12 +354,181 @@ class MainActivity : ComponentActivity() {
                                     }
                                 },
                                 onOpsDiagnostics = { diagnostics ->
-                                    updateAccountField(account.id) {
-                                        it.copy(
-                                            opsDiagnostics = diagnostics,
-                                            opsCheckedAtEpochMs =
+                                    updateAccountField(account.id) { item ->
+                                        val previous = item.opsDiagnostics
+                                        item.copy(
+                                            // Error halaman native tidak
+                                            // ditimpa diagnostik JS. Polling
+                                            // balasan berkala juga tidak
+                                            // menghapus data sesi terakhir,
+                                            // dan waktu sinyal terakhir hanya
+                                            // bergerak maju.
+                                            opsDiagnostics = diagnostics.copy(
+                                                sessionHttpStatus =
+                                                    diagnostics.sessionHttpStatus
+                                                        ?: previous?.sessionHttpStatus,
+                                                sessionTopKeys =
+                                                    diagnostics.sessionTopKeys
+                                                        .ifEmpty {
+                                                            previous?.sessionTopKeys
+                                                                .orEmpty()
+                                                        },
+                                                candidateMarkers =
+                                                    diagnostics.candidateMarkers
+                                                        .ifEmpty {
+                                                            previous?.candidateMarkers
+                                                                .orEmpty()
+                                                        },
+                                                endpointPaths =
+                                                    diagnostics.endpointPaths
+                                                        .ifEmpty {
+                                                            previous?.endpointPaths
+                                                                .orEmpty()
+                                                        },
+                                                trpcProcedures =
+                                                    diagnostics.trpcProcedures
+                                                        .ifEmpty {
+                                                            previous?.trpcProcedures
+                                                                .orEmpty()
+                                                        },
+                                                lastErrorHost =
+                                                    previous?.lastErrorHost.orEmpty(),
+                                                lastErrorPath =
+                                                    previous?.lastErrorPath.orEmpty(),
+                                                lastErrorCode =
+                                                    previous?.lastErrorCode.orEmpty(),
+                                                lastErrorAtEpochMs =
+                                                    previous?.lastErrorAtEpochMs ?: 0L,
+                                                replyLastSignalAtEpochMs = maxOf(
+                                                    diagnostics
+                                                        .replyLastSignalAtEpochMs,
+                                                    previous
+                                                        ?.replyLastSignalAtEpochMs
+                                                        ?: 0L
+                                                ),
+                                                replyBackgroundReloadAtEpochMs =
+                                                    maxOf(
+                                                        diagnostics
+                                                            .replyBackgroundReloadAtEpochMs,
+                                                        previous
+                                                            ?.replyBackgroundReloadAtEpochMs
+                                                            ?: 0L
+                                                    ),
+                                                replyWarm =
+                                                    diagnostics.replyWarm
+                                                        ?: previous?.replyWarm,
+                                                replyReloadDeferReason =
+                                                    diagnostics
+                                                        .replyReloadDeferReason
+                                                        .ifEmpty {
+                                                            previous
+                                                                ?.replyReloadDeferReason
+                                                                .orEmpty()
+                                                        }
+                                            ),
+                                            // Rekonsiliasi absolut: indikator
+                                            // unread/judul yang terbaca saat
+                                            // akun background menetapkan
+                                            // unread native minimal sebesar
+                                            // indikator itu, walau delta JS
+                                            // tertelan baseline/dedupe.
+                                            // Polling ulang idempoten (max,
+                                            // bukan tambah); foreground reset.
+                                            unreadCount =
+                                                AccountStatsLogic
+                                                    .unreadAfterUnreadIndicator(
+                                                        currentUnread =
+                                                            item.unreadCount,
+                                                        indicatorCount =
+                                                            listOfNotNull(
+                                                                diagnostics
+                                                                    .replyUnreadTotalCount,
+                                                                diagnostics
+                                                                    .replyUnreadIndicatorCount
+                                                            ).maxOrNull(),
+                                                        titleUnreadCount =
+                                                            diagnostics
+                                                                .replyTitleUnreadCount,
+                                                        isForegroundAccount =
+                                                            activeAccountId ==
+                                                                account.id
+                                                    ),
+                                            opsCheckedAtEpochMs = maxOf(
+                                                item.opsCheckedAtEpochMs,
                                                 diagnostics.checkedAtEpochMs
+                                            )
                                         )
+                                    }
+                                },
+                                onPageError = { host, path, code, at ->
+                                    updateAccountField(account.id) { item ->
+                                        val previous = item.opsDiagnostics
+                                        item.copy(
+                                            opsDiagnostics = (
+                                                previous ?: com.museai.container.ui
+                                                    .OpsDiagnostics()
+                                                ).copy(
+                                                checkedAtEpochMs = maxOf(
+                                                    previous?.checkedAtEpochMs ?: 0L,
+                                                    at
+                                                ),
+                                                lastErrorHost = host,
+                                                lastErrorPath = path,
+                                                lastErrorCode = code,
+                                                lastErrorAtEpochMs = at
+                                            )
+                                        )
+                                    }
+                                },
+                                onWarmStateChanged = { warm, reason, checkedAt ->
+                                    // Polling warm berkala hanya
+                                    // memperbarui state (tanpa simpan
+                                    // tiap 15 detik); eviction/ditutup
+                                    // disimpan agar diagnostiknya
+                                    // persisten. Waktu dicek akun
+                                    // evicted tidak bergerak lagi.
+                                    val transform: (MuseAccount) -> MuseAccount =
+                                        { item ->
+                                            val previous = item.opsDiagnostics
+                                            item.copy(
+                                                opsDiagnostics = (
+                                                    previous
+                                                        ?: com.museai.container.ui
+                                                            .OpsDiagnostics()
+                                                    ).copy(
+                                                    replyWarm = warm,
+                                                    replyReloadDeferReason =
+                                                        reason.ifEmpty {
+                                                            previous
+                                                                ?.replyReloadDeferReason
+                                                                .orEmpty()
+                                                        },
+                                                    replyCheckedAtEpochMs =
+                                                        if (warm) {
+                                                            maxOf(
+                                                                previous
+                                                                    ?.replyCheckedAtEpochMs
+                                                                    ?: 0L,
+                                                                checkedAt
+                                                            )
+                                                        } else {
+                                                            previous
+                                                                ?.replyCheckedAtEpochMs
+                                                                ?: 0L
+                                                        }
+                                                )
+                                            )
+                                        }
+                                    if (warm) {
+                                        updateAccountFieldTransient(
+                                            account.id, transform
+                                        )
+                                    } else {
+                                        updateAccountField(
+                                            account.id, transform
+                                        )
+                                        warmAccountIds =
+                                            webViewManager.warmAccountIds
                                     }
                                 },
                                 onEmailDetected = { detected ->
@@ -382,11 +577,25 @@ class MainActivity : ComponentActivity() {
                         },
                         onBackToAccounts = { returnToHome() },
                         onSwitchAccount = { nextAccount -> openAccount(nextAccount) },
+                        onAddAccount = { showAddSheet = true },
                         onSyncUsage = { webView ->
                             webViewManager.scanUsageNow(webView)
                         },
                         onWebAction = { testId ->
                             webViewManager.triggerWebAction(activeAccount.id, testId)
+                        }
+                    )
+                }
+
+                // Sheet tambah akun tersedia dari dashboard maupun
+                // tab bar workspace (v2.4.0).
+                if (showAddSheet) {
+                    AddAccountSheet(
+                        suggestedLabel = accountRepository.nextSuggestedLabel(accounts),
+                        onDismiss = { showAddSheet = false },
+                        onCreateAndOpen = { label, accentId ->
+                            showAddSheet = false
+                            createAndOpenAccount(label, accentId)
                         }
                     )
                 }
@@ -436,11 +645,17 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         val currentId = activeAccountId
+        // Semua WebView warm (kapasitas adaptif 3-5) dilanjutkan
+        // selama aplikasi
+        // foreground, termasuk akun non-aktif dan saat dashboard
+        // tampil. Tanpa ini observer balasan akun lain berhenti
+        // dan badge tab tidak pernah naik. onPause activity tetap
+        // mempause semuanya untuk hemat baterai di background.
+        webViewManager.resumeWarmWebViews()
         if (currentId != null) {
             if (sessionStartElapsedMs == 0L) {
                 sessionStartElapsedMs = SystemClock.elapsedRealtime()
             }
-            webViewManager.resumeActiveWebView(currentId)
         } else {
             refreshTelemetry(probeNetwork = false, checkCookies = true)
         }
@@ -471,6 +686,7 @@ class MainActivity : ComponentActivity() {
                 telemetryCollector.collectLocalSnapshot(
                     multiProfileSupported = webViewManager.isMultiProfileSupported,
                     warmWebViewCount = webViewManager.warmCount,
+                    warmWebViewCapacity = webViewManager.warmCapacity,
                     cookieProfileCount = detectedCookies.size,
                     previous = telemetry
                 )
@@ -510,8 +726,8 @@ class MainActivity : ComponentActivity() {
     }
 
     @Suppress("DEPRECATION")
-    private fun configureSystemBars(isHome: Boolean) {
-        if (isHome) {
+    private fun configureSystemBars(isHome: Boolean, dark: Boolean = false) {
+        if (isHome && !dark) {
             window.statusBarColor = 0xFFE9F5F9.toInt()
             window.navigationBarColor = 0xFFE9F5F9.toInt()
             WindowCompat.getInsetsController(window, window.decorView).apply {
@@ -532,8 +748,13 @@ class MainActivity : ComponentActivity() {
     private fun returnToHome() {
         flushActiveSessionDuration()
         webViewManager.flushAllCookies()
-        webViewManager.pauseAllWebViews()
+        // Jangan pause WebView warm di dashboard: balasan yang
+        // masuk saat pengguna melihat daftar akun harus tetap
+        // menaikkan badge kartu/tab. Pause hanya saat activity
+        // benar-benar ke background (onPause).
+        activeAccountId?.let { webViewManager.markAccountBackground(it) }
         activeAccountId = null
+        webViewManager.setForegroundAccount(null)
         refreshTelemetry(probeNetwork = true, checkCookies = true)
     }
 
@@ -559,6 +780,10 @@ class MainActivity : ComponentActivity() {
 
     private fun openAccount(account: MuseAccount) {
         if (activeAccountId != null && activeAccountId != account.id) {
+            // Baseline balasan akun lama diambil tepat sebelum
+            // pindah, tanpa masa suppress: balasan pertama setelah
+            // pindah tab tidak tertelan baseline.
+            activeAccountId?.let { webViewManager.markAccountBackground(it) }
             flushActiveSessionDuration()
         }
 
@@ -583,9 +808,16 @@ class MainActivity : ComponentActivity() {
         dailyActivity = accountRepository.loadRecentDailyActivity()
         sessionStartElapsedMs = SystemClock.elapsedRealtime()
         activeAccountId = account.id
+        webViewManager.setForegroundAccount(account.id)
     }
 
     private fun createAndOpenAccount(label: String, accentId: String) {
+        // Tambah akun bisa dari tab bar workspace: tutup durasi sesi
+        // akun sebelumnya sebelum berpindah ke akun baru.
+        if (activeAccountId != null) {
+            activeAccountId?.let { webViewManager.markAccountBackground(it) }
+            flushActiveSessionDuration()
+        }
         val nowMs = System.currentTimeMillis()
         val newAccount = MuseAccount(
             id = accountRepository.newProfileId(),
@@ -603,6 +835,7 @@ class MainActivity : ComponentActivity() {
         dailyActivity = accountRepository.loadRecentDailyActivity()
         sessionStartElapsedMs = SystemClock.elapsedRealtime()
         activeAccountId = newAccount.id
+        webViewManager.setForegroundAccount(newAccount.id)
     }
 
     /**
@@ -956,6 +1189,20 @@ class MainActivity : ComponentActivity() {
         val updated = accounts.map { if (it.id == accountId) transform(it) else it }
         accounts = updated
         accountRepository.saveAccounts(updated)
+    }
+
+    /**
+     * Perbarui state tanpa menyimpan: untuk status warm/dicek yang
+     * berubah tiap polling. Nilai ikut tersimpan pada penyimpanan
+     * berikutnya karena daftar akun yang sama yang disimpan.
+     */
+    private fun updateAccountFieldTransient(
+        accountId: String,
+        transform: (MuseAccount) -> MuseAccount
+    ) {
+        accounts = accounts.map {
+            if (it.id == accountId) transform(it) else it
+        }
     }
 
     override fun onDestroy() {

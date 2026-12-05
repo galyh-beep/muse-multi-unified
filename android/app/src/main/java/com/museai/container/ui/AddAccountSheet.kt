@@ -25,7 +25,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -88,17 +87,7 @@ fun AddAccountSheet(
                 label = { Text("Nama / Label Akun") },
                 placeholder = { Text("Contoh: Muse 1, Studio A", color = MuseColors.TextMuted) },
                 shape = RoundedCornerShape(20.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = MuseColors.Ink,
-                    unfocusedBorderColor = MuseColors.Ink,
-                    focusedContainerColor = MuseColors.SurfaceWhite,
-                    unfocusedContainerColor = MuseColors.SurfaceWhite,
-                    focusedTextColor = MuseColors.Ink,
-                    unfocusedTextColor = MuseColors.Ink,
-                    focusedLabelColor = MuseColors.Ink,
-                    unfocusedLabelColor = MuseColors.TextSecondary,
-                    cursorColor = MuseColors.Ink
-                ),
+                colors = museOutlinedTextFieldColors(),
                 modifier = Modifier.fillMaxWidth().hardShadow(cornerRadius = 20.dp)
             )
 
@@ -134,7 +123,7 @@ fun AddAccountSheet(
                                 Icon(
                                     imageVector = Icons.Rounded.Check,
                                     contentDescription = preset.label,
-                                    tint = Color.White,
+                                    tint = MuseColors.OnAccent,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }

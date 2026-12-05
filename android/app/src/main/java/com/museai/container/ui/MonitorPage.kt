@@ -36,7 +36,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,9 +64,13 @@ import java.util.Locale
 @Composable
 fun MonitorPage(
     accounts: List<MuseAccount>,
+    activeAccountId: String? = null,
+    warmAccountIds: Set<String> = emptySet(),
     telemetry: HomeTelemetry,
     dailyActivity: List<DailyActivityPoint>,
     onRefreshTelemetry: () -> Unit,
+    themeMode: ThemeMode = ThemeMode.SYSTEM,
+    onThemeModeSelected: (ThemeMode) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val activeCount = remember(accounts) { accounts.count { it.status == AccountStatus.ACTIVE } }
@@ -90,7 +96,9 @@ fun MonitorPage(
                 title = "System Monitor",
                 subtitle = "Statistik sesi, RAM, storage & probe",
                 telemetry = telemetry,
-                onRefresh = onRefreshTelemetry
+                onRefresh = onRefreshTelemetry,
+                themeMode = themeMode,
+                onThemeModeSelected = onThemeModeSelected
             )
         }
 
@@ -113,7 +121,11 @@ fun MonitorPage(
         }
 
         item(key = "agent_ops", contentType = "agent_ops") {
-            AccountOpsSummaryCard(accounts = accounts)
+            AccountOpsSummaryCard(
+                accounts = accounts,
+                activeAccountId = activeAccountId,
+                warmAccountIds = warmAccountIds
+            )
         }
 
         item(key = "hero_activity", contentType = "hero_activity") {
@@ -167,7 +179,8 @@ private fun MonitorMetaStrip(
         ) {
             HeaderMetaPill(
                 label = "Tab RAM",
-                value = "${telemetry.warmWebViewCount} Warm",
+                value = "${telemetry.warmWebViewCount}/" +
+                    "${telemetry.warmWebViewCapacity} Warm",
                 valueBg = MuseColors.TealBg,
                 valueColor = MuseColors.TealInk,
                 modifier = Modifier.weight(1f)
@@ -197,7 +210,8 @@ private fun HeaderMetaPill(
     value: String,
     valueBg: Color,
     valueColor: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
 ) {
     Surface(
         modifier = modifier,
@@ -208,15 +222,23 @@ private fun HeaderMetaPill(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                .padding(
+                    start = if (compact) 8.dp else 12.dp,
+                    end = 5.dp, top = 6.dp, bottom = 6.dp
+                ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.bodySmall,
+                style = if (compact) {
+                    MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp)
+                } else {
+                    MaterialTheme.typography.bodySmall
+                },
                 color = MuseColors.TextMuted,
-                maxLines = 1
+                maxLines = 1,
+                softWrap = false
             )
             Surface(
                 shape = CircleShape,
@@ -227,8 +249,12 @@ private fun HeaderMetaPill(
                     style = MaterialTheme.typography.labelMedium,
                     color = valueColor,
                     maxLines = 1,
+                    softWrap = false,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                    modifier = Modifier.padding(
+                        horizontal = if (compact) 6.dp else 9.dp,
+                        vertical = 3.dp
+                    )
                 )
             }
         }
@@ -465,7 +491,7 @@ private fun HeroActivityAndDistributionCard(
 
     MuseCard(
         shape = RoundedCornerShape(20.dp),
-        containerColor = MuseColors.Ink,
+        containerColor = MuseColors.DarkCard,
         borderColor = MuseColors.TealDeep,
         borderWidth = 2.dp,
         shadowElevation = 0.dp
@@ -875,7 +901,9 @@ private fun TelemetryTile(
 
 @Composable
 private fun AccountOpsSummaryCard(
-    accounts: List<MuseAccount>
+    accounts: List<MuseAccount>,
+    activeAccountId: String? = null,
+    warmAccountIds: Set<String> = emptySet()
 ) {
     val vmSummary = remember(accounts) {
         AccountStatsLogic.vmSummary(accounts.map { it.vmState })
@@ -888,11 +916,23 @@ private fun AccountOpsSummaryCard(
     val latestOpsCheckedAt = remember(accounts) {
         accounts.maxOfOrNull { it.opsCheckedAtEpochMs } ?: 0L
     }
-    val opsCheckedText = remember(latestOpsCheckedAt) {
+    val opsCheckedText = remember(
+        latestOpsCheckedAt, approvalSummary, accounts.size
+    ) {
+        val approvalNote = when {
+            approvalSummary.knownCount == 0 -> "approval belum terbaca"
+            approvalSummary.knownCount < accounts.size ->
+                "approval terbaca ${approvalSummary.knownCount}/${accounts.size} akun"
+            else -> null
+        }
         if (latestOpsCheckedAt > 0L) {
             val formatted = SimpleDateFormat("dd MMM HH:mm", Locale("id", "ID"))
                 .format(Date(latestOpsCheckedAt))
-            "Ops terakhir dicek $formatted • hanya akun yang WebView-nya pernah terbuka yang terbaca"
+            listOfNotNull(
+                "Ops terakhir dicek $formatted",
+                "hanya akun yang WebView-nya pernah terbuka yang terbaca",
+                approvalNote
+            ).joinToString(" • ")
         } else {
             "Ops belum pernah terbaca • buka akun agar status VM & panel approval diprobe"
         }
@@ -902,15 +942,75 @@ private fun AccountOpsSummaryCard(
         accounts.mapNotNull { it.opsDiagnostics }
             .maxByOrNull { it.checkedAtEpochMs }
     }
-    val diagnosticsText = remember(latestDiagnostics) {
+    val diagnosticsText = remember(
+        latestDiagnostics, accounts, activeAccountId, warmAccountIds
+    ) {
         latestDiagnostics?.let { diag ->
             val formatted = SimpleDateFormat(
                 "dd MMM yyyy HH:mm", Locale("id", "ID")
             ).format(Date(diag.checkedAtEpochMs))
-            OpsDiagnosticsLogic.formatForCopy(diag, formatted)
+            val base = OpsDiagnosticsLogic.formatForCopy(diag, formatted)
+            // Deteksi balasan per akun, generik tanpa label/nama/
+            // email/ID, agar akun lama tetap terlihat saat akun
+            // lain sedang aktif.
+            val replyLines = accounts.mapIndexedNotNull { index, account ->
+                account.opsDiagnostics
+                    ?.takeIf {
+                        it.replyCheckedAtEpochMs > 0L ||
+                            it.replyWarm != null ||
+                            it.replyReloadDeferReason.isNotEmpty()
+                    }
+                    ?.let { d ->
+                        // Status warm live dari manager adalah
+                        // sumber kebenaran; alasan evicted dipakai
+                        // bila akun tidak lagi warm.
+                        val isWarm = account.id in warmAccountIds
+                        val deferReason = if (isWarm) {
+                            d.replyReloadDeferReason
+                        } else {
+                            d.replyReloadDeferReason.takeIf {
+                                it == "evicted" || it == "closed"
+                            } ?: "evicted"
+                        }
+                        "- Akun ${index + 1}: observer " +
+                            (if (d.replyObserverInstalled) "ya" else "tidak") +
+                            "; node asisten " +
+                            (d.replyAssistantNodeCount?.toString() ?: "-") +
+                            "; indikator unread " +
+                            (d.replyUnreadIndicatorCount?.toString() ?: "-") +
+                            "; unread judul " +
+                            (d.replyTitleUnreadCount?.toString() ?: "-") +
+                            "; route " + d.replyRouteType.ifEmpty { "-" } +
+                            "; dicek " + d.replyCheckedAtEpochMs +
+                            "; sinyal terakhir " +
+                            d.replyLastSignalAtEpochMs +
+                            "; event jaringan " +
+                            d.replyNetworkEventCount +
+                            "; reload background " +
+                            d.replyBackgroundReloadAtEpochMs +
+                            "; warm " +
+                            (if (isWarm) "ya" else "tidak") +
+                            "; reload tertunda " +
+                            OpsDiagnosticsLogic
+                                .reloadDeferReasonLabel(deferReason) +
+                            "; " +
+                            AccountStatsLogic.replyDiagnosticNativeState(
+                                isForegroundAccount =
+                                    account.id == activeAccountId,
+                                unreadCount = account.unreadCount
+                            )
+                    }
+            }
+            if (replyLines.isEmpty()) {
+                base
+            } else {
+                base + "\n\nDeteksi balasan per akun:\n" +
+                    replyLines.joinToString("\n")
+            }
         }
     }
     val clipboardManager = LocalClipboardManager.current
+    var diagnosticsExpanded by remember { mutableStateOf(false) }
 
     MuseCard(
         shape = RoundedCornerShape(20.dp),
@@ -963,21 +1063,24 @@ private fun AccountOpsSummaryCard(
                     value = AccountStatsLogic.formatVmValue(vmSummary, accounts.size),
                     valueBg = MuseColors.TealBg,
                     valueColor = MuseColors.TealInk,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    compact = true
                 )
                 HeaderMetaPill(
-                    label = "Balasan baru",
+                    label = "Balasan",
                     value = "$totalUnread",
                     valueBg = if (totalUnread > 0) MuseColors.PinkSoft else MuseColors.SurfaceSand,
                     valueColor = if (totalUnread > 0) MuseColors.PinkDeep else MuseColors.Ink,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    compact = true
                 )
                 HeaderMetaPill(
                     label = "Approval",
                     value = AccountStatsLogic.formatApprovalValue(approvalSummary, accounts.size),
                     valueBg = if (approvalSummary.totalCount > 0) MuseColors.YellowBg else MuseColors.SurfaceSand,
                     valueColor = if (approvalSummary.totalCount > 0) MuseColors.YellowInk else MuseColors.Ink,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    compact = true
                 )
             }
 
@@ -987,14 +1090,39 @@ private fun AccountOpsSummaryCard(
                 color = MuseColors.TextMuted
             )
 
-            Text(
-                text = "DIAGNOSTIK OPS (AMAN DIBAGIKAN)",
-                style = MaterialTheme.typography.labelMedium.copy(
-                    letterSpacing = 0.5.sp, fontSize = 10.sp
-                ),
-                color = MuseColors.TextMuted
-            )
-            if (diagnosticsText == null) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "DIAGNOSTIK OPS (AMAN DIBAGIKAN)",
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        letterSpacing = 0.5.sp, fontSize = 10.sp
+                    ),
+                    color = MuseColors.TextMuted
+                )
+                if (diagnosticsText != null) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MuseColors.SurfaceSand,
+                        border = BorderStroke(1.5.dp, MuseColors.Ink),
+                        modifier = Modifier.clickable {
+                            diagnosticsExpanded = !diagnosticsExpanded
+                        }
+                    ) {
+                        Text(
+                            text = if (diagnosticsExpanded) "Tutup" else "Lihat",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MuseColors.Ink,
+                            modifier = Modifier.padding(
+                                horizontal = 12.dp, vertical = 6.dp
+                            )
+                        )
+                    }
+                }
+            }
+            if (diagnosticsText == null || latestDiagnostics == null) {
                 Text(
                     text = "Belum ada diagnostik. Buka satu akun dulu, " +
                         "lalu kembali ke Monitor.",
@@ -1004,22 +1132,53 @@ private fun AccountOpsSummaryCard(
                     color = MuseColors.TextSecondary
                 )
             } else {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MuseColors.CanvasBg.copy(alpha = 0.7f),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                if (!diagnosticsExpanded) {
                     Text(
-                        text = diagnosticsText,
+                        text = "HTTP /api/session " +
+                            (latestDiagnostics.sessionHttpStatus?.toString()
+                                ?: "—") +
+                            " • ${latestDiagnostics.sessionTopKeys.size} key" +
+                            " • ${latestDiagnostics.endpointPaths.size} endpoint" +
+                            " • observer balasan " +
+                            (if (latestDiagnostics.replyObserverInstalled) {
+                                "ya"
+                            } else {
+                                "tidak"
+                            }) +
+                            " • node asisten " +
+                            (latestDiagnostics.replyAssistantNodeCount
+                                ?.toString() ?: "-") +
+                            if (latestDiagnostics.lastErrorCode.isNotEmpty()) {
+                                " • error ${latestDiagnostics.lastErrorCode}"
+                            } else {
+                                ""
+                            },
                         style = MaterialTheme.typography.bodySmall.copy(
-                            fontSize = 10.sp,
-                            fontFamily = FontFamily.Monospace
+                            fontSize = 11.sp
                         ),
                         color = MuseColors.TextSecondary,
-                        modifier = Modifier.padding(
-                            horizontal = 10.dp, vertical = 8.dp
-                        )
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
                     )
+                } else {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MuseColors.CanvasBg.copy(alpha = 0.7f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = diagnosticsText,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontSize = 10.sp,
+                                fontFamily = FontFamily.Monospace
+                            ),
+                            color = MuseColors.TextSecondary,
+                            modifier = Modifier.padding(
+                                horizontal = 10.dp, vertical = 8.dp
+                            )
+                        )
+                    }
                 }
                 Surface(
                     shape = CircleShape,

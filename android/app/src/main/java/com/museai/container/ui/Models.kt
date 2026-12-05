@@ -14,6 +14,13 @@ enum class AccountFilter(val label: String) {
     NEW("Baru")
 }
 
+/** Mode tema aplikasi (isi WebView muse.ai tidak diubah). */
+enum class ThemeMode(val label: String) {
+    SYSTEM("Sesuai perangkat"),
+    LIGHT("Terang"),
+    DARK("Gelap")
+}
+
 enum class HomeTab(val label: String) {
     ACCOUNTS("Akun"),
     MONITOR("Monitor"),
@@ -53,7 +60,8 @@ data class MuseUsageQuota(
 /**
  * Diagnostik ops terakhir per akun (v2.3.3): HANYA metadata
  * struktural tersanitasi (status HTTP /api/session, nama key tingkat
- * atas tanpa nilai, penanda DOM kandidat ops, keberadaan panel lama).
+ * atas tanpa nilai, penanda DOM kandidat ops, keberadaan panel lama,
+ * pathname endpoint same-origin tanpa query/id).
  * Tidak pernah berisi email/token/cookie/isi chat/nama akun.
  */
 @Immutable
@@ -62,7 +70,42 @@ data class OpsDiagnostics(
     val sessionHttpStatus: Int? = null,
     val sessionTopKeys: List<String> = emptyList(),
     val candidateMarkers: List<String> = emptyList(),
-    val legacyPanelPresent: Boolean = false
+    val legacyPanelPresent: Boolean = false,
+    /** Pathname endpoint same-origin tersanitasi (tanpa query/id). */
+    val endpointPaths: List<String> = emptyList(),
+    /** Nama prosedur tRPC same-origin saja (tanpa query/body/ID). */
+    val trpcProcedures: List<String> = emptyList(),
+    /** Error halaman terakhir: host saja (tanpa query/token/isi). */
+    val lastErrorHost: String = "",
+    /** Pathname error terakhir tersanitasi (segmen id -> :id). */
+    val lastErrorPath: String = "",
+    /** Kode error generik, mis. HTTP_404 / ERR_-2 / SSL_3. */
+    val lastErrorCode: String = "",
+    val lastErrorAtEpochMs: Long = 0L,
+    /** Diagnostik deteksi balasan: hanya hitungan/status generik. */
+    val replyObserverInstalled: Boolean = false,
+    val replyAssistantNodeCount: Int? = null,
+    val replyUnreadIndicatorCount: Int? = null,
+    /** Total angka unread dari indikator halaman (bukan jumlah node). */
+    val replyUnreadTotalCount: Int? = null,
+    val replyTitleUnreadCount: Int? = null,
+    /** "chat" | "list" | "other" | "" (tanpa ID route). */
+    val replyRouteType: String = "",
+    val replyCheckedAtEpochMs: Long = 0L,
+    val replyLastSignalAtEpochMs: Long = 0L,
+    /** Event jaringan chat/notifikasi yang dihitung, isi tidak dibaca. */
+    val replyNetworkEventCount: Int = 0,
+    val replyLastNetworkEventAtEpochMs: Long = 0L,
+    /** Reload ringan terakhir akun warm background; 0 = belum pernah. */
+    val replyBackgroundReloadAtEpochMs: Long = 0L,
+    /** WebView akun masih warm di RAM; null = belum diketahui. */
+    val replyWarm: Boolean? = null,
+    /**
+     * Alasan generik reload background terakhir tertunda/selesai:
+     * evicted/draft/upload/generating/not_due/reloaded/foreground/
+     * route/loading/closed, atau kosong bila belum diketahui.
+     */
+    val replyReloadDeferReason: String = ""
 )
 
 @Immutable
@@ -95,7 +138,8 @@ data class MuseAccount(
     val email: String = "",
     /** "auto" | "manual" | "" — email manual tidak ditimpa deteksi otomatis. */
     val emailSource: String = "",
-    /** Bisukan notifikasi unread/approval + badge kartu/launcher akun ini. */
+    /** Bisukan notifikasi unread/approval + badge launcher.
+     * Badge visual tab/kartu tetap tampil. */
     val muted: Boolean = false,
     /** Jumlah balasan terdeteksi hari ini (reset harian via repliesDate). */
     val repliesToday: Int = 0,
@@ -139,6 +183,8 @@ data class HomeTelemetry(
     val webViewVersion: String = "-",
     val multiProfileSupported: Boolean = true,
     val warmWebViewCount: Int = 0,
+    /** Kapasitas WebView warm adaptif menurut RAM perangkat (3-5). */
+    val warmWebViewCapacity: Int = 3,
     val cookieProfileCount: Int = 0,
     val museOnline: Boolean? = null,
     val museLatencyMs: Long? = null,

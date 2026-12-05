@@ -6,6 +6,7 @@ import com.museai.container.ui.AccountStatus
 import com.museai.container.ui.DailyActivityPoint
 import com.museai.container.ui.MuseAccount
 import com.museai.container.ui.MuseUsageQuota
+import com.museai.container.ui.ThemeMode
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -16,6 +17,15 @@ import java.util.UUID
 
 class AccountRepository(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    fun loadThemeMode(): ThemeMode =
+        ThemeMode.entries.firstOrNull {
+            it.name == prefs.getString(KEY_THEME_MODE, ThemeMode.SYSTEM.name)
+        } ?: ThemeMode.SYSTEM
+
+    fun saveThemeMode(mode: ThemeMode) {
+        prefs.edit().putString(KEY_THEME_MODE, mode.name).apply()
+    }
 
     fun loadAccounts(): List<MuseAccount> {
         if (!prefs.contains(KEY_ACCOUNTS)) {
@@ -98,8 +108,78 @@ class AccountRepository(context: Context) {
                                             }
                                         } ?: emptyList(),
                                     legacyPanelPresent =
-                                        d.optBoolean("legacyPanelPresent", false)
-                                ).takeIf { it.checkedAtEpochMs > 0L }
+                                        d.optBoolean("legacyPanelPresent", false),
+                                    endpointPaths = d.optJSONArray("endpointPaths")
+                                        ?.let { arr ->
+                                            buildList(arr.length()) {
+                                                for (j in 0 until arr.length()) {
+                                                    add(arr.optString(j, ""))
+                                                }
+                                            }
+                                        } ?: emptyList(),
+                                    trpcProcedures = d.optJSONArray("trpcProcedures")
+                                        ?.let { arr ->
+                                            buildList(arr.length()) {
+                                                for (j in 0 until arr.length()) {
+                                                    add(arr.optString(j, ""))
+                                                }
+                                            }
+                                        } ?: emptyList(),
+                                    lastErrorHost = d.optString("lastErrorHost", ""),
+                                    lastErrorPath = d.optString("lastErrorPath", ""),
+                                    lastErrorCode = d.optString("lastErrorCode", ""),
+                                    lastErrorAtEpochMs =
+                                        d.optLong("lastErrorAtEpochMs", 0L),
+                                    replyObserverInstalled =
+                                        d.optBoolean("replyObserverInstalled", false),
+                                    replyAssistantNodeCount = if (
+                                        d.has("replyAssistantNodeCount") &&
+                                        !d.isNull("replyAssistantNodeCount")
+                                    ) d.optInt("replyAssistantNodeCount") else null,
+                                    replyUnreadIndicatorCount = if (
+                                        d.has("replyUnreadIndicatorCount") &&
+                                        !d.isNull("replyUnreadIndicatorCount")
+                                    ) d.optInt("replyUnreadIndicatorCount") else null,
+                                    replyUnreadTotalCount = if (
+                                        d.has("replyUnreadTotalCount") &&
+                                        !d.isNull("replyUnreadTotalCount")
+                                    ) d.optInt("replyUnreadTotalCount") else null,
+                                    replyTitleUnreadCount = if (
+                                        d.has("replyTitleUnreadCount") &&
+                                        !d.isNull("replyTitleUnreadCount")
+                                    ) d.optInt("replyTitleUnreadCount") else null,
+                                    replyRouteType =
+                                        d.optString("replyRouteType", ""),
+                                    replyCheckedAtEpochMs =
+                                        d.optLong("replyCheckedAtEpochMs", 0L),
+                                    replyLastSignalAtEpochMs =
+                                        d.optLong("replyLastSignalAtEpochMs", 0L),
+                                    replyNetworkEventCount =
+                                        d.optInt("replyNetworkEventCount", 0),
+                                    replyLastNetworkEventAtEpochMs =
+                                        d.optLong(
+                                            "replyLastNetworkEventAtEpochMs", 0L
+                                        ),
+                                    replyBackgroundReloadAtEpochMs =
+                                        d.optLong(
+                                            "replyBackgroundReloadAtEpochMs", 0L
+                                        ),
+                                    replyWarm = if (
+                                        d.has("replyWarm") &&
+                                        !d.isNull("replyWarm")
+                                    ) d.optBoolean("replyWarm") else null,
+                                    replyReloadDeferReason =
+                                        d.optString(
+                                            "replyReloadDeferReason", ""
+                                        )
+                                ).takeIf {
+                                    it.checkedAtEpochMs > 0L ||
+                                        it.lastErrorAtEpochMs > 0L ||
+                                        it.replyCheckedAtEpochMs > 0L ||
+                                        it.replyBackgroundReloadAtEpochMs > 0L ||
+                                        it.replyWarm != null ||
+                                        it.replyReloadDeferReason.isNotEmpty()
+                                }
                             },
                             scheduledTasks = obj.optJSONArray("scheduledTasks")?.let { arr ->
                                 buildList(arr.length()) {
@@ -194,9 +274,39 @@ class AccountRepository(context: Context) {
                             sessionHttpStatus = diag.sessionHttpStatus,
                             sessionTopKeys = diag.sessionTopKeys,
                             candidateMarkers = diag.candidateMarkers,
-                            legacyPanelPresent = diag.legacyPanelPresent
+                            legacyPanelPresent = diag.legacyPanelPresent,
+                            endpointPaths = diag.endpointPaths,
+                            trpcProcedures = diag.trpcProcedures,
+                            lastErrorHost = diag.lastErrorHost,
+                            lastErrorPath = diag.lastErrorPath,
+                            lastErrorCode = diag.lastErrorCode,
+                            lastErrorAtEpochMs = diag.lastErrorAtEpochMs,
+                            replyObserverInstalled = diag.replyObserverInstalled,
+                            replyAssistantNodeCount = diag.replyAssistantNodeCount,
+                            replyUnreadIndicatorCount =
+                                diag.replyUnreadIndicatorCount,
+                            replyUnreadTotalCount = diag.replyUnreadTotalCount,
+                            replyTitleUnreadCount = diag.replyTitleUnreadCount,
+                            replyRouteType = diag.replyRouteType,
+                            replyCheckedAtEpochMs = diag.replyCheckedAtEpochMs,
+                            replyLastSignalAtEpochMs =
+                                diag.replyLastSignalAtEpochMs,
+                            replyNetworkEventCount = diag.replyNetworkEventCount,
+                            replyLastNetworkEventAtEpochMs =
+                                diag.replyLastNetworkEventAtEpochMs,
+                            replyBackgroundReloadAtEpochMs =
+                                diag.replyBackgroundReloadAtEpochMs,
+                            replyWarm = diag.replyWarm,
+                            replyReloadDeferReason =
+                                diag.replyReloadDeferReason
                         )
-                        if (clean.checkedAtEpochMs > 0L) {
+                        if (clean.checkedAtEpochMs > 0L ||
+                            clean.lastErrorAtEpochMs > 0L ||
+                            clean.replyCheckedAtEpochMs > 0L ||
+                            clean.replyBackgroundReloadAtEpochMs > 0L ||
+                            clean.replyWarm != null ||
+                            clean.replyReloadDeferReason.isNotEmpty()
+                        ) {
                             put(
                                 "opsDiagnostics",
                                 JSONObject().apply {
@@ -216,6 +326,73 @@ class AccountRepository(context: Context) {
                                         "legacyPanelPresent",
                                         clean.legacyPanelPresent
                                     )
+                                    put(
+                                        "endpointPaths",
+                                        JSONArray(clean.endpointPaths)
+                                    )
+                                    put(
+                                        "trpcProcedures",
+                                        JSONArray(clean.trpcProcedures)
+                                    )
+                                    put(
+                                        "replyObserverInstalled",
+                                        clean.replyObserverInstalled
+                                    )
+                                    clean.replyAssistantNodeCount?.let {
+                                        put("replyAssistantNodeCount", it)
+                                    }
+                                    clean.replyUnreadIndicatorCount?.let {
+                                        put("replyUnreadIndicatorCount", it)
+                                    }
+                                    clean.replyUnreadTotalCount?.let {
+                                        put("replyUnreadTotalCount", it)
+                                    }
+                                    clean.replyTitleUnreadCount?.let {
+                                        put("replyTitleUnreadCount", it)
+                                    }
+                                    if (clean.replyRouteType.isNotEmpty()) {
+                                        put("replyRouteType", clean.replyRouteType)
+                                    }
+                                    put(
+                                        "replyCheckedAtEpochMs",
+                                        clean.replyCheckedAtEpochMs
+                                    )
+                                    put(
+                                        "replyLastSignalAtEpochMs",
+                                        clean.replyLastSignalAtEpochMs
+                                    )
+                                    put(
+                                        "replyNetworkEventCount",
+                                        clean.replyNetworkEventCount
+                                    )
+                                    put(
+                                        "replyLastNetworkEventAtEpochMs",
+                                        clean.replyLastNetworkEventAtEpochMs
+                                    )
+                                    put(
+                                        "replyBackgroundReloadAtEpochMs",
+                                        clean.replyBackgroundReloadAtEpochMs
+                                    )
+                                    clean.replyWarm?.let {
+                                        put("replyWarm", it)
+                                    }
+                                    if (clean.replyReloadDeferReason
+                                            .isNotEmpty()
+                                    ) {
+                                        put(
+                                            "replyReloadDeferReason",
+                                            clean.replyReloadDeferReason
+                                        )
+                                    }
+                                    if (clean.lastErrorCode.isNotEmpty()) {
+                                        put("lastErrorHost", clean.lastErrorHost)
+                                        put("lastErrorPath", clean.lastErrorPath)
+                                        put("lastErrorCode", clean.lastErrorCode)
+                                        put(
+                                            "lastErrorAtEpochMs",
+                                            clean.lastErrorAtEpochMs
+                                        )
+                                    }
                                 }
                             )
                         }
@@ -350,5 +527,6 @@ class AccountRepository(context: Context) {
         private const val PREFS_NAME = "muse_multi_accounts"
         private const val KEY_ACCOUNTS = "accounts_json"
         private const val KEY_DAILY_OPENS = "daily_opens_json"
+        private const val KEY_THEME_MODE = "theme_mode"
     }
 }

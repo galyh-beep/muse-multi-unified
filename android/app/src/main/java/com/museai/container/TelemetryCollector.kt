@@ -21,6 +21,7 @@ class TelemetryCollector(private val context: Context) {
     fun collectLocalSnapshot(
         multiProfileSupported: Boolean,
         warmWebViewCount: Int,
+        warmWebViewCapacity: Int = 3,
         cookieProfileCount: Int,
         previous: HomeTelemetry
     ): HomeTelemetry {
@@ -58,6 +59,7 @@ class TelemetryCollector(private val context: Context) {
             webViewVersion = webViewVersion,
             multiProfileSupported = multiProfileSupported,
             warmWebViewCount = warmWebViewCount,
+            warmWebViewCapacity = warmWebViewCapacity.coerceIn(3, 5),
             cookieProfileCount = cookieProfileCount,
             lastUpdatedText = formatNow()
         )
