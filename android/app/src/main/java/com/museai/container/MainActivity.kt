@@ -7,6 +7,8 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.view.Display
 import android.webkit.ValueCallback
@@ -32,6 +34,8 @@ import com.museai.container.ui.AccountFilter
 import com.museai.container.ui.AccountStatus
 import com.museai.container.ui.AccountSwitcherScreen
 import com.museai.container.ui.AddAccountSheet
+import com.museai.container.ui.BroadcastScreen
+import com.museai.container.ui.CardDisplayMode
 import com.museai.container.ui.DailyActivityPoint
 import com.museai.container.ui.HomeTab
 import com.museai.container.ui.HomeTelemetry
@@ -41,9 +45,15 @@ import com.museai.container.ui.MuseVaultTheme
 import com.museai.container.ui.ThemeMode
 import com.museai.container.ui.WebViewWorkspaceScreen
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -59,6 +69,83 @@ class MainActivity : ComponentActivity() {
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { _ -> }
+
+    // Permintaan mic WebView muse.ai yang menunggu izin runtime
+    // RECORD_AUDIO; digrant hanya bila user menyetujui.
+    private val pendingMicRequests =
+        mutableListOf<android.webkit.PermissionRequest>()
+
+    private val micPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val pending = pendingMicRequests.toList()
+        pendingMicRequests.clear()
+        pending.forEach { request ->
+            val originHost = runCatching {
+                Uri.parse(request.origin?.toString().orEmpty()).host
+            }.getOrNull().orEmpty()
+            val allowed = MicPermissionLogic.grantableResources(
+                originHost,
+                request.resources?.toList().orEmpty(),
+                runtimeAudioGranted = granted
+            )
+            if (allowed.isNotEmpty()) {
+                request.grant(allowed.toTypedArray())
+            } else {
+                request.deny()
+            }
+        }
+        if (!granted && pending.isNotEmpty()) {
+            Toast.makeText(
+                this,
+                "Izin mikrofon ditolak; tombol mic tidak bisa dipakai. " +
+                    "Aktifkan lewat Pengaturan Android > Aplikasi > " +
+                    "Muse Multi > Izin > Mikrofon bila berubah pikiran.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    private fun handleWebPermissionRequest(
+        request: android.webkit.PermissionRequest
+    ) {
+        val originHost = runCatching {
+            Uri.parse(request.origin?.toString().orEmpty()).host
+        }.getOrNull().orEmpty()
+        val runtimeGranted = ContextCompat.checkSelfPermission(
+            this, Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+        when (
+            MicPermissionLogic.decide(
+                originHost,
+                request.resources?.toList().orEmpty(),
+                runtimeGranted
+            )
+        ) {
+            MicPermissionLogic.Decision.GRANT -> {
+                val allowed = MicPermissionLogic.grantableResources(
+                    originHost,
+                    request.resources?.toList().orEmpty(),
+                    runtimeGranted
+                )
+                if (allowed.isNotEmpty()) {
+                    request.grant(allowed.toTypedArray())
+                } else {
+                    request.deny()
+                }
+            }
+            MicPermissionLogic.Decision.REQUEST_RUNTIME -> {
+                val first = pendingMicRequests.isEmpty()
+                pendingMicRequests.add(request)
+                if (first) {
+                    micPermissionLauncher.launch(
+                        Manifest.permission.RECORD_AUDIO
+                    )
+                }
+            }
+            MicPermissionLogic.Decision.DENY -> request.deny()
+        }
+    }
 
     private val fileChooserLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -147,6 +234,59 @@ class MainActivity : ComponentActivity() {
     )
     private var isCheckingUpdate by mutableStateOf(false)
     private var themeMode by mutableStateOf(ThemeMode.SYSTEM)
+    private var cardDisplayMode by mutableStateOf(CardDisplayMode.FULL)
+    private var showBroadcast by mutableStateOf(false)
+    private var broadcastSending by mutableStateOf(false)
+    private var broadcastResults by mutableStateOf<List<BroadcastLogic.Result>>(emptyList())
+    private var broadcastCurrentAccountId by mutableStateOf<String?>(null)
+    private var broadcastStage by mutableStateOf(BroadcastLogic.Stage.SENDING)
+    private var broadcastTotalTargets by mutableIntStateOf(0)
+    // Progres putaran yang sedang berjalan (kirim awal atau
+    // kirim ulang): selesai dari total putaran ini, agar bar
+    // progres kirim ulang tidak tertutup laporan keseluruhan.
+    private var broadcastRunDone by mutableIntStateOf(0)
+    private var broadcastIsRetry by mutableStateOf(false)
+    private var broadcastJob: Job? = null
+    // Akun yang sedang sync manual kuota dari tombol kartu
+    // (tombol nonaktif + label "Menyync…"); dibersihkan pada
+    // sukses/gagal/timeout dari MuseWebViewManager.
+    private var syncingQuotaIds by mutableStateOf<Set<String>>(emptySet())
+
+    /**
+     * Timer native kesegaran kuota: tiap menit cek akun warm yang
+     * kuotanya perlu sync (data >15 menit atau reset mingguan
+     * sudah lewat), lalu sync otomatis. Timer JS di WebView
+     * detached terbukti macet, jadi pemicunya native. Hanya jalan
+     * selama foreground (onResume..onPause); akun cold tidak
+     * dibuka paksa.
+     */
+    private val quotaRefreshHandler = Handler(Looper.getMainLooper())
+    private val quotaRefreshRunnable = object : Runnable {
+        override fun run() {
+            syncStaleWarmQuotas()
+            quotaRefreshHandler.postDelayed(this, QUOTA_REFRESH_TICK_MS)
+        }
+    }
+
+    private fun syncStaleWarmQuotas() {
+        val now = System.currentTimeMillis()
+        val warmIds = webViewManager.warmAccountIds
+        if (warmIds.isEmpty()) return
+        val dueIds = accounts
+            .filter { it.id in warmIds }
+            .filter { account ->
+                val quota = account.usageQuota
+                quota == null || QuotaLogic.needsSync(
+                    quota.weeklyResetAtEpochMs,
+                    quota.syncedAtEpochMs,
+                    now
+                )
+            }
+            .map { it.id }
+        if (dueIds.isNotEmpty()) {
+            webViewManager.syncUsageForWarmAccounts(dueIds)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -156,12 +296,47 @@ class MainActivity : ComponentActivity() {
 
         accountRepository = AccountRepository(this)
         telemetryCollector = TelemetryCollector(this)
-        accounts = accountRepository.loadAccounts()
+        // Urutan tampil terpusat: pin di atas, lalu sortOrder manual.
+        // Daftar terurut ini yang dipakai dashboard, tab workspace,
+        // pemilih akun, dan Broadcast.
+        accounts = AccountOrderLogic.ordered(accountRepository.loadAccounts())
+        webViewManager.onWebPermissionRequest = { request ->
+            handleWebPermissionRequest(request)
+        }
+        webViewManager.onQuotaDiagnostics = { accountId, diag ->
+            // Gabungkan hanya field kuota; diagnostik ops/balasan
+            // yang sudah ada tidak ditimpa.
+            updateAccountField(accountId) { item ->
+                val previous = item.opsDiagnostics
+                item.copy(
+                    opsDiagnostics = (previous
+                        ?: com.museai.container.ui.OpsDiagnostics()).copy(
+                        checkedAtEpochMs = maxOf(
+                            previous?.checkedAtEpochMs ?: 0L,
+                            diag.quotaCheckedAtEpochMs
+                        ),
+                        quotaCheckedAtEpochMs = diag.quotaCheckedAtEpochMs,
+                        quotaActionHttpStatus = diag.quotaActionHttpStatus,
+                        quotaGetHttpStatus = diag.quotaGetHttpStatus,
+                        quotaPayloadMarkers = diag.quotaPayloadMarkers,
+                        quotaTopKeys = diag.quotaTopKeys,
+                        quotaDomMarkers = diag.quotaDomMarkers,
+                        quotaActionIdFound = diag.quotaActionIdFound,
+                        quotaPanelStage = diag.quotaPanelStage,
+                        quotaPanelStages = diag.quotaPanelStages,
+                        quotaPanelMarkers = diag.quotaPanelMarkers,
+                        quotaPanelTrpcProcedures =
+                            diag.quotaPanelTrpcProcedures
+                    )
+                )
+            }
+        }
         webViewManager.resolveWarmCapacity(this)
         webViewManager.updatePinnedAccountIds(
             accounts.filter { it.pinned }.map { it.id }.toSet()
         )
         themeMode = accountRepository.loadThemeMode()
+        cardDisplayMode = accountRepository.loadCardDisplayMode()
         dailyActivity = accountRepository.loadRecentDailyActivity()
         MuseNotificationHelper.ensureChannels(this)
         requestNotificationPermissionIfNeeded()
@@ -181,6 +356,7 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.SYSTEM -> systemDark
                 ThemeMode.LIGHT -> false
                 ThemeMode.DARK -> true
+                ThemeMode.GLASS -> false
             }
             MuseVaultTheme(mode = themeMode) {
                 val activeAccount = accounts.firstOrNull { it.id == activeAccountId }
@@ -218,7 +394,39 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                if (activeAccount == null) {
+                if (activeAccount == null && showBroadcast) {
+                    BroadcastScreen(
+                        accounts = accounts,
+                        warmAccountIds = warmAccountIds,
+                        cookieAccountIds = cookieAccountIds,
+                        isSending = broadcastSending,
+                        results = broadcastResults,
+                        currentAccountId = broadcastCurrentAccountId,
+                        currentStage = broadcastStage,
+                        totalTargets = broadcastTotalTargets,
+                        runDone = broadcastRunDone,
+                        isRetryRun = broadcastIsRetry,
+                        // Kembali selalu berfungsi: membatalkan
+                        // pengiriman yang berjalan lalu menutup.
+                        onBack = {
+                            webViewManager.cancelBroadcast()
+                            broadcastJob?.cancel()
+                            showBroadcast = false
+                        },
+                        onSend = { message, targetIds ->
+                            startBroadcast(message, targetIds)
+                        },
+                        onRetry = { message, targetIds ->
+                            startBroadcast(
+                                message, targetIds, isRetry = true
+                            )
+                        },
+                        onCancel = {
+                            webViewManager.cancelBroadcast()
+                            broadcastJob?.cancel()
+                        }
+                    )
+                } else if (activeAccount == null) {
                     AccountSwitcherScreen(
                         accounts = accounts,
                         activeAccountId = activeAccountId,
@@ -240,18 +448,36 @@ class MainActivity : ComponentActivity() {
                         onToggleMute = { target -> toggleMute(target) },
                         onTogglePin = { target -> togglePin(target) },
                         onAccentSelected = { target, accentId -> changeAccent(target, accentId) },
+                        syncingQuotaIds = syncingQuotaIds,
+                        onSyncQuota = { target -> syncQuotaFromCard(target) },
                         updateStatusText = updateStatusText,
                         isCheckingUpdate = isCheckingUpdate,
                         isUpdateCheckConfigured = AppConfig.isUpdateCheckConfigured,
                         onCheckUpdate = { checkForUpdates() },
                         onBackupClick = { startBackup() },
                         onRestoreClick = { startRestore() },
+                        onBroadcastClick = {
+                            broadcastResults = emptyList()
+                            warmAccountIds = webViewManager.warmAccountIds
+                            showBroadcast = true
+                        },
                         onCloseWarmTab = { target -> closeWarmTab(target) },
                         onCloseAllWarmTabs = { closeAllWarmTabs() },
                         themeMode = themeMode,
                         onThemeModeSelected = { mode ->
                             themeMode = mode
                             accountRepository.saveThemeMode(mode)
+                        },
+                        cardDisplayMode = cardDisplayMode,
+                        onCardDisplayModeSelected = { mode ->
+                            cardDisplayMode = mode
+                            accountRepository.saveCardDisplayMode(mode)
+                        },
+                        onSetCategory = { target, category ->
+                            setCategory(target, category)
+                        },
+                        onReorderAccounts = { orderedIds ->
+                            reorderAccounts(orderedIds)
                         }
                     )
 
@@ -424,7 +650,49 @@ class MainActivity : ComponentActivity() {
                                                             previous
                                                                 ?.replyReloadDeferReason
                                                                 .orEmpty()
-                                                        }
+                                                        },
+                                                // Diagnostik kuota gagal
+                                                // tidak ditimpa probe ops.
+                                                quotaCheckedAtEpochMs =
+                                                    previous
+                                                        ?.quotaCheckedAtEpochMs
+                                                        ?: 0L,
+                                                quotaActionHttpStatus =
+                                                    previous
+                                                        ?.quotaActionHttpStatus,
+                                                quotaGetHttpStatus =
+                                                    previous
+                                                        ?.quotaGetHttpStatus,
+                                                quotaPayloadMarkers =
+                                                    previous
+                                                        ?.quotaPayloadMarkers
+                                                        .orEmpty(),
+                                                quotaTopKeys =
+                                                    previous?.quotaTopKeys
+                                                        .orEmpty(),
+                                                quotaDomMarkers =
+                                                    previous
+                                                        ?.quotaDomMarkers
+                                                        .orEmpty(),
+                                                quotaActionIdFound =
+                                                    previous
+                                                        ?.quotaActionIdFound,
+                                                quotaPanelStage =
+                                                    previous
+                                                        ?.quotaPanelStage
+                                                        .orEmpty(),
+                                                quotaPanelStages =
+                                                    previous
+                                                        ?.quotaPanelStages
+                                                        .orEmpty(),
+                                                quotaPanelMarkers =
+                                                    previous
+                                                        ?.quotaPanelMarkers
+                                                        .orEmpty(),
+                                                quotaPanelTrpcProcedures =
+                                                    previous
+                                                        ?.quotaPanelTrpcProcedures
+                                                        .orEmpty()
                                             ),
                                             // Rekonsiliasi absolut: indikator
                                             // unread/judul yang terbaca saat
@@ -560,7 +828,7 @@ class MainActivity : ComponentActivity() {
                                 onUsageSyncFailed = {
                                     Toast.makeText(
                                         this@MainActivity,
-                                        "Pastikan akun sudah login di muse.ai untuk sync kuota.",
+                                        "Sync kuota gagal: kuota tidak terbaca dari halaman akun; diagnostik aman tersimpan di Monitor.",
                                         Toast.LENGTH_SHORT
                                     ).show()
                                 },
@@ -579,8 +847,12 @@ class MainActivity : ComponentActivity() {
                         onSwitchAccount = { nextAccount -> openAccount(nextAccount) },
                         onAddAccount = { showAddSheet = true },
                         onSyncUsage = { webView ->
-                            webViewManager.scanUsageNow(webView)
+                            syncQuotaFromWorkspace(
+                                activeAccount, webView
+                            )
                         },
+                        isQuotaSyncing =
+                            activeAccount.id in syncingQuotaIds,
                         onWebAction = { testId ->
                             webViewManager.triggerWebAction(activeAccount.id, testId)
                         }
@@ -652,6 +924,10 @@ class MainActivity : ComponentActivity() {
         // dan badge tab tidak pernah naik. onPause activity tetap
         // mempause semuanya untuk hemat baterai di background.
         webViewManager.resumeWarmWebViews()
+        // Kembali foreground: sync akun warm yang kuotanya basi /
+        // reset mingguan sudah lewat, lalu timer berkala native.
+        quotaRefreshHandler.removeCallbacks(quotaRefreshRunnable)
+        quotaRefreshHandler.post(quotaRefreshRunnable)
         if (currentId != null) {
             if (sessionStartElapsedMs == 0L) {
                 sessionStartElapsedMs = SystemClock.elapsedRealtime()
@@ -662,6 +938,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        quotaRefreshHandler.removeCallbacks(quotaRefreshRunnable)
         flushActiveSessionDuration()
         webViewManager.flushAllCookies()
         webViewManager.pauseAllWebViews()
@@ -745,7 +1022,146 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * Broadcast berurutan ke akun pilihan (v2.5.0). Akun warm
+     * diproses dulu (vc31), cold belakangan dibuka sementara
+     * satu per satu di belakang layar lalu ditutup lagi; di
+     * dalam tiap kelompok urutan manual/pin dipertahankan.
+     * Kirim ulang (isRetry) hanya untuk akun gagal/dilewati di
+     * laporan — akun terkirim disaring keluar agar tidak dobel
+     * — dan hasilnya memperbarui baris akun itu. Bisa
+     * dibatalkan di antara akun. Isi pesan hanya hidup di
+     * memori layar Broadcast, tidak disimpan/dilog.
+     */
+    private fun startBroadcast(
+        message: String,
+        targetIds: List<String>,
+        isRetry: Boolean = false
+    ) {
+        if (broadcastSending) return
+        if (!BroadcastLogic.canBroadcast(message, targetIds)) return
+        val eligibleIds = if (isRetry) {
+            val retryable = BroadcastLogic
+                .retryableIds(broadcastResults).toSet()
+            targetIds.filter { it in retryable }
+        } else {
+            targetIds
+        }
+        if (eligibleIds.isEmpty()) return
+        val orderedIds = BroadcastLogic.orderTargets(
+            eligibleIds, webViewManager.warmAccountIds
+        )
+        broadcastSending = true
+        broadcastIsRetry = isRetry
+        if (!isRetry) broadcastResults = emptyList()
+        broadcastTotalTargets = orderedIds.size
+        broadcastRunDone = 0
+        broadcastCurrentAccountId = null
+        broadcastJob = lifecycleScope.launch {
+            val completedIds = mutableSetOf<String>()
+            var inFlightId: String? = null
+            try {
+                for (accountId in orderedIds) {
+                    if (!isActive) break
+                    inFlightId = accountId
+                    val account = accounts.firstOrNull { it.id == accountId }
+                    if (account == null) {
+                        val missing = BroadcastLogic
+                            .resultFromCode(accountId, "failed")
+                        broadcastResults = if (isRetry) {
+                            BroadcastLogic.mergeRetryResult(
+                                broadcastResults, missing
+                            )
+                        } else {
+                            broadcastResults + missing
+                        }
+                        completedIds += accountId
+                        broadcastRunDone = completedIds.size
+                        continue
+                    }
+                    broadcastCurrentAccountId = accountId
+                    broadcastStage = if (accountId in
+                        webViewManager.warmAccountIds
+                    ) {
+                        BroadcastLogic.Stage.SENDING
+                    } else {
+                        BroadcastLogic.Stage.OPENING
+                    }
+                    // Batas keras per akun: callback JS WebView
+                    // detached bisa tidak pernah datang (poll lama
+                    // bergantung pada callback itu, jadi timeout-nya
+                    // sendiri tidak pernah jalan dan UI terkunci).
+                    // withTimeoutOrNull menjamin akun ini selalu
+                    // selesai dengan hasil dan UI tidak bisa macet.
+                    val result = withTimeoutOrNull(
+                        BroadcastLogic.PER_ACCOUNT_TIMEOUT_MS
+                    ) {
+                        suspendCancellableCoroutine { cont ->
+                            cont.invokeOnCancellation {
+                                webViewManager.cancelBroadcast()
+                            }
+                            webViewManager.broadcastToAccount(
+                                account = account,
+                                context = this@MainActivity,
+                                message = message,
+                                onStage = { stage ->
+                                    broadcastStage = stage
+                                }
+                            ) { outcome ->
+                                if (cont.isActive) cont.resume(outcome)
+                            }
+                        }
+                    } ?: BroadcastLogic.timeoutResult(accountId)
+                    broadcastResults = if (isRetry) {
+                        BroadcastLogic.mergeRetryResult(
+                            broadcastResults, result
+                        )
+                    } else {
+                        broadcastResults + result
+                    }
+                    completedIds += accountId
+                    broadcastRunDone = completedIds.size
+                    warmAccountIds = webViewManager.warmAccountIds
+                }
+            } catch (cancelled: CancellationException) {
+                if (isRetry) {
+                    // Akun yang sedang dikirim ulang saat dibatalkan
+                    // hasilnya tidak diketahui: tandai dibatalkan
+                    // (tetap bisa dikirim ulang). Akun lain yang
+                    // belum sempat dicoba mempertahankan hasil lama.
+                    val inFlight = inFlightId
+                    if (inFlight != null && inFlight !in completedIds) {
+                        broadcastResults = BroadcastLogic
+                            .mergeRetryResult(
+                                broadcastResults,
+                                BroadcastLogic.cancelledResult(inFlight)
+                            )
+                    }
+                } else {
+                    // Akun yang belum ada hasilnya dilaporkan
+                    // dibatalkan agar laporan tetap lengkap,
+                    // bukan menggantung.
+                    val doneIds = broadcastResults
+                        .map { it.accountId }.toSet()
+                    broadcastResults = broadcastResults + orderedIds
+                        .filter { it !in doneIds }
+                        .map { BroadcastLogic.cancelledResult(it) }
+                }
+                throw cancelled
+            } finally {
+                broadcastCurrentAccountId = null
+                broadcastSending = false
+                broadcastIsRetry = false
+                broadcastJob = null
+            }
+        }
+    }
+
     private fun returnToHome() {
+        // Sync workspace yang berjalan dibatalkan: overlay
+        // hilang bersama workspace, state menyync dibersihkan
+        // lewat onFailed("cancelled") tanpa toast.
+        activeAccountId?.let { webViewManager.cancelQuotaSync(it) }
         flushActiveSessionDuration()
         webViewManager.flushAllCookies()
         // Jangan pause WebView warm di dashboard: balasan yang
@@ -780,6 +1196,9 @@ class MainActivity : ComponentActivity() {
 
     private fun openAccount(account: MuseAccount) {
         if (activeAccountId != null && activeAccountId != account.id) {
+            activeAccountId?.let {
+                webViewManager.cancelQuotaSync(it)
+            }
             // Baseline balasan akun lama diambil tepat sebelum
             // pindah, tanpa masa suppress: balasan pertama setelah
             // pindah tab tidak tertelan baseline.
@@ -815,6 +1234,9 @@ class MainActivity : ComponentActivity() {
         // Tambah akun bisa dari tab bar workspace: tutup durasi sesi
         // akun sebelumnya sebelum berpindah ke akun baru.
         if (activeAccountId != null) {
+            activeAccountId?.let {
+                webViewManager.cancelQuotaSync(it)
+            }
             activeAccountId?.let { webViewManager.markAccountBackground(it) }
             flushActiveSessionDuration()
         }
@@ -826,7 +1248,8 @@ class MainActivity : ComponentActivity() {
             accentId = accentId,
             lastOpenedText = accountRepository.formatOpenedTimestamp(),
             openCount = 1,
-            lastOpenedEpochMs = nowMs
+            lastOpenedEpochMs = nowMs,
+            sortOrder = AccountOrderLogic.nextSortOrder(accounts, pinned = false)
         )
         val updated = accounts + newAccount
         accounts = updated
@@ -877,7 +1300,19 @@ class MainActivity : ComponentActivity() {
 
     private fun togglePin(account: MuseAccount) {
         val nowPinned = accounts.firstOrNull { it.id == account.id }?.pinned != true
-        updateAccountField(account.id) { it.copy(pinned = nowPinned) }
+        // Masuk kelompok baru di urutan paling belakang kelompok itu.
+        val nextOrder = AccountOrderLogic.nextSortOrder(accounts, pinned = nowPinned)
+        val updated = AccountOrderLogic.ordered(
+            accounts.map { item ->
+                if (item.id == account.id) {
+                    item.copy(pinned = nowPinned, sortOrder = nextOrder)
+                } else {
+                    item
+                }
+            }
+        )
+        accounts = updated
+        accountRepository.saveAccounts(updated)
         Toast.makeText(
             this,
             if (nowPinned) {
@@ -891,6 +1326,28 @@ class MainActivity : ComponentActivity() {
 
     private fun changeAccent(account: MuseAccount, accentId: String) {
         updateAccountField(account.id) { it.copy(accentId = accentId) }
+    }
+
+    private fun setCategory(account: MuseAccount, rawCategory: String) {
+        val category = AccountOrderLogic.normalizeCategory(rawCategory)
+        updateAccountField(account.id) { it.copy(category = category) }
+        Toast.makeText(
+            this,
+            if (category.isEmpty()) {
+                "Kategori ${account.label} dikosongkan"
+            } else {
+                "${account.label} masuk kategori $category"
+            },
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+
+    /** Simpan urutan manual hasil mode Atur urutan (daftar id tampil). */
+    private fun reorderAccounts(orderedIds: List<String>) {
+        val updated = AccountOrderLogic.applyOrder(accounts, orderedIds)
+        accounts = updated
+        accountRepository.saveAccounts(updated)
+        Toast.makeText(this, "Urutan akun disimpan", Toast.LENGTH_SHORT).show()
     }
 
     @Suppress("DEPRECATION")
@@ -937,7 +1394,9 @@ class MainActivity : ComponentActivity() {
                     emailSource = account.emailSource,
                     muted = account.muted,
                     pinned = account.pinned,
-                    accentId = account.accentId
+                    accentId = account.accentId,
+                    sortOrder = account.sortOrder,
+                    category = account.category
                 )
             },
             exportedAtIso8601 = exportedAt
@@ -972,14 +1431,26 @@ class MainActivity : ComponentActivity() {
                     emailSource = account.emailSource,
                     muted = account.muted,
                     pinned = account.pinned,
-                    accentId = account.accentId
+                    accentId = account.accentId,
+                    sortOrder = account.sortOrder,
+                    category = account.category
                 )
             },
             imported = imported
         )
         if (result.toAdd.isNotEmpty()) {
             val usedIds = accounts.mapTo(mutableSetOf()) { it.id }
-            val newAccounts = result.toAdd.map { backup ->
+            // Urutan relatif backup dipertahankan, ditaruh sesudah
+            // akun yang sudah ada di kelompok pin/non-pin masing-masing.
+            var nextPinnedOrder =
+                AccountOrderLogic.nextSortOrder(accounts, pinned = true)
+            var nextRegularOrder =
+                AccountOrderLogic.nextSortOrder(accounts, pinned = false)
+            val sortedToAdd = result.toAdd.sortedWith(
+                compareByDescending<BackupLogic.BackupAccount> { it.pinned }
+                    .thenBy { it.sortOrder ?: Int.MAX_VALUE }
+            )
+            val newAccounts = sortedToAdd.map { backup ->
                 var id = accountRepository.newProfileId()
                 while (!usedIds.add(id)) {
                     id = accountRepository.newProfileId()
@@ -992,10 +1463,16 @@ class MainActivity : ComponentActivity() {
                     email = backup.email,
                     emailSource = backup.emailSource,
                     muted = backup.muted,
-                    pinned = backup.pinned
+                    pinned = backup.pinned,
+                    sortOrder = if (backup.pinned) {
+                        nextPinnedOrder++
+                    } else {
+                        nextRegularOrder++
+                    },
+                    category = backup.category
                 )
             }
-            val updated = accounts + newAccounts
+            val updated = AccountOrderLogic.ordered(accounts + newAccounts)
             accounts = updated
             accountRepository.saveAccounts(updated)
         }
@@ -1063,6 +1540,81 @@ class MainActivity : ComponentActivity() {
         refreshTelemetry(probeNetwork = false, checkCookies = true)
     }
 
+    /**
+     * Tombol "Sync ulang" kartu akun: sync manual segera (warm
+     * maupun cold, tanpa masuk workspace). State menyync per
+     * akun mencegah dobel-tap; sukses menampilkan toast kuota
+     * tersimpan yang sudah ada, gagal menampilkan alasan jujur.
+     */
+    private fun syncQuotaFromCard(account: MuseAccount) {
+        if (account.id in syncingQuotaIds) return
+        syncingQuotaIds = syncingQuotaIds + account.id
+        webViewManager.syncQuotaFromCard(
+            account = account,
+            context = this,
+            onCaptured = { captured ->
+                syncingQuotaIds = syncingQuotaIds - account.id
+                handleUsageCaptured(account.id, captured, showToast = true)
+            },
+            onFailed = { code ->
+                syncingQuotaIds = syncingQuotaIds - account.id
+                if (code == "cancelled") return@syncQuotaFromCard
+                Toast.makeText(
+                    this,
+                    "Sync kuota ${account.label} gagal: " +
+                        QuotaLogic.manualSyncFailureReason(code) +
+                        if (code == "failed_sync" ||
+                            code.startsWith("failed_panel_")
+                        ) {
+                            ". Diagnostik aman tersimpan di Monitor, " +
+                                "ketuk Salin diagnostik untuk membagikannya"
+                        } else {
+                            ""
+                        },
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        )
+    }
+
+    /**
+     * Ikon hijau QueryStats workspace (vc27): state menyync
+     * yang sama dengan tombol kartu menggerakkan overlay
+     * native di atas WebView, jadi panel Pengaturan -> Umum
+     * berjalan tertutup di latar belakang. Dobel-tap ditolak;
+     * state dibersihkan pada sukses/gagal/timeout/batal
+     * (pindah akun/keluar workspace membatalkan sync).
+     */
+    private fun syncQuotaFromWorkspace(
+        account: MuseAccount,
+        webView: android.webkit.WebView
+    ) {
+        if (account.id in syncingQuotaIds) return
+        syncingQuotaIds = syncingQuotaIds + account.id
+        webViewManager.syncQuotaFromWorkspace(
+            account = account,
+            webView = webView,
+            onCaptured = { captured ->
+                syncingQuotaIds = syncingQuotaIds - account.id
+                handleUsageCaptured(
+                    account.id, captured, showToast = true
+                )
+            },
+            onFailed = { code ->
+                syncingQuotaIds = syncingQuotaIds - account.id
+                if (code == "cancelled") {
+                    return@syncQuotaFromWorkspace
+                }
+                Toast.makeText(
+                    this,
+                    "Sync kuota ${account.label} gagal: " +
+                        QuotaLogic.manualSyncFailureReason(code),
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        )
+    }
+
     private fun handleUsageCaptured(
         accountId: String,
         captured: MuseUsageQuota,
@@ -1075,6 +1627,7 @@ class MainActivity : ComponentActivity() {
             previous.planName != normalized.planName ||
             previous.weeklyUsedPercent != normalized.weeklyUsedPercent ||
             previous.weeklyResetText != normalized.weeklyResetText ||
+            previous.weeklyResetAtEpochMs != normalized.weeklyResetAtEpochMs ||
             previous.additionalUsedPercent != normalized.additionalUsedPercent ||
             previous.additionalLeftText != normalized.additionalLeftText ||
             previous.additionalPermanent != normalized.additionalPermanent
@@ -1216,5 +1769,8 @@ class MainActivity : ComponentActivity() {
     companion object {
         /** Batas ukuran file backup yang diterima saat restore. */
         private const val MAX_BACKUP_BYTES = 5 * 1024 * 1024
+
+        /** Tick cek kesegaran kuota; sync-nya sendiri maks. tiap 15 menit. */
+        private const val QUOTA_REFRESH_TICK_MS = 60_000L
     }
 }

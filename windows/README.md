@@ -76,9 +76,14 @@ Syarat: Windows 10 / 11 64-bit.
 ## Yang baru di v2.2.0
 
 - **Backup akun**: tombol **Backup akun** di dashboard mengekspor
-  daftar akun + pengaturan (nama, email, warna, pin, mute) ke file
+  daftar akun + pengaturan (nama, email, warna, pin, mute,
+  sortOrder, kategori) ke file
   JSON (`muse-multi-backup-YYYYMMDD-HHmm.json`). Formatnya sama
   dengan Android, jadi file backup bisa dipindah antar platform.
+  Field `sortOrder`+`category` dari backup Android disimpan dan
+  diekspor lagi apa adanya; UI urutan/kategori di Windows belum
+  ada (baru Android), dan file backup lama tanpa field itu tetap
+  bisa di-restore.
 - **Restore akun**: tombol **Restore akun** menggabungkan (merge)
   akun dari file backup ke dashboard — akun yang sudah ada tidak
   diubah, akun dengan nama + email yang sama dilewati, dan akun
@@ -109,14 +114,39 @@ pill switcher draggable, Enter = baris baru, upload, download
 blob/data, cek update). Yang ditambah dari Android:
 
 - **Kuota otomatis Weekly + Additional.** Saat jendela akun dibuka
-  (lalu berkala, sesudah chat, saat fokus kembali, atau tombol
-  **Sync kuota**), aplikasi meminta data langganan ke muse.ai
-  dari dalam sesi akun itu sendiri (Server Action
-  `fetchSubscriptionAction`, pola Android), lalu menampilkan bar
-  kuota mingguan + token tambahan, teks reset, dan jam terakhir
-  dicek. Kalau gagal, fallback lama tetap ada: tombol **Cek
-  token** membaca panel Usage. Belum terbaca = tampil "belum
-  terbaca", bukan angka tebakan.
+  (lalu berkala ±15 menit selama jendela terbuka, sesudah chat,
+  saat fokus kembali, atau tombol **Sync kuota**), aplikasi
+  meminta data langganan ke muse.ai dari dalam sesi akun itu
+  sendiri (Server Action `fetchSubscriptionAction`, pola
+  Android), lalu menampilkan bar kuota mingguan + token
+  tambahan, teks reset, dan jam terakhir dicek. Waktu reset
+  mingguan (`usage.resetsAt`) disimpan sebagai epoch; jendela
+  tertutup tidak dibuka paksa, jadi bila reset sudah lewat tanpa
+  sync sesudahnya atau sync terakhir sangat lama, dashboard +
+  Monitor menandai kuota "perlu sync ulang" dan persen lama
+  tidak ditampilkan sebagai data kini sampai jendela akun
+  dibuka lagi. Kalau gagal, fallback lama tetap ada: tombol
+  **Cek token** membaca panel Usage. Parser menerima label
+  Indonesia ("Batas mingguan", "% digunakan", "Token tambahan"),
+  objek subscription bersarang, dan variasi nama field; sync
+  manual mencoba ulang dengan action-id hasil resolve baru lalu
+  fallback parse payload GET `/` same-origin. Server Action
+  ditolak 409 di perangkat Android dan payload halaman utama
+  tidak memuat kuota, jadi sync manual kini juga membuka panel
+  Pengaturan → Penggunaan secara programatis bertahap maks 4 klik
+  (dock/profil → Pengaturan → Penggunaan, elemen yang sudah
+  diklik tidak diklik lagi) hanya lewat label
+  allowlist Indonesia/Inggris (label logout/hapus/reset tidak
+  pernah diklik, draft tidak diganggu, panel ditutup lagi
+  sesudah parse; sync otomatis tidak mengklik apa pun) dengan
+  alasan gagal per tahap. Belum terbaca =
+  tampil "belum terbaca", bukan angka tebakan. Perilaku reset
+  dan parser baru ini belum terverifikasi live. Paritas vc25:
+  klik pemicu panel memakai urutan event pointer/mouse realistis,
+  elemen yang sudah diklik dilewati, kandidat menu + penanda
+  diagnostik panel diperluas dan digabung selama alur, varian
+  label Pengaturan & privasi/Akun & pengaturan diterima; belum
+  terverifikasi live. Di perangkat vc25 angka kuota berhasil terupdate lewat panel Pengaturan (Sync 15 Des 05:39, Weekly 12%, Reset 17 Des) tetapi toast masih gagal karena alur mengklik dock lagi sesudah Pengaturan terbuka; vc26 tidak mengklik dock/profil lagi sesudah settings_opened, polling parse kuota maks 8 detik di panel Pengaturan (item Penggunaan bila ada, kalau tidak ada klik Umum/General lalu polling parse di halaman Umum; panel selalu ditutup sesudahnya dan toast gagal menyebut alasan tahap spesifik, bukan menyuruh login ulang), dan merekonsiliasi sukses native+JS (callback kuota selama attempt manual = sukses) untuk tombol Sync ulang kartu dan tombol sync workspace. Status sukses vc26 belum terverifikasi live.
 - **Nama companion terdeteksi** per akun (dari judul Chat / elemen
   identity konteks akun, bukan isi chat).
 - **Badge belum dibaca + pending approvals** di kartu akun, plus

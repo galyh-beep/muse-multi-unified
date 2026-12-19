@@ -1,6 +1,10 @@
 package com.museai.container.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -17,13 +21,19 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
@@ -44,8 +54,12 @@ import androidx.compose.ui.unit.sp
  * Isi WebView muse.ai tidak diubah.
  */
 object MuseColors {
+    /** Tema Kaca aktif: palet kita yang sama, hanya transparan. */
+    var glass: Boolean = false
     var CanvasBg = Color(0xFFE9F5F9)
     var SurfaceWhite = Color.White
+    var DialogSurface = Color.White
+    var SheetSurface = Color(0xFFE9F5F9)
     var SurfaceSand = Color(0xFFD8EEF2)
     var Ink = Color(0xFF102A33)
     var Paper = Color.White
@@ -111,9 +125,11 @@ object MuseColors {
     var DangerRed = Color(0xFFD92D20)
     var DangerInk = Color(0xFF8F1D14)
 
-    fun applyPalette(dark: Boolean) {
+    fun applyPalette(dark: Boolean, glass: Boolean = false) {
+        this.glass = glass
         if (!dark) {
             CanvasBg = Color(0xFFE9F5F9); SurfaceWhite = Color.White
+            DialogSurface = Color.White; SheetSurface = CanvasBg
             SurfaceSand = Color(0xFFD8EEF2); Ink = Color(0xFF102A33)
             Paper = Color.White; HillBlue = Color(0xFFD8EEF2)
             HillCream = Color(0xFFF3EAD2); Shadow = Color(0xFF102A33)
@@ -144,6 +160,7 @@ object MuseColors {
             // Gelap: latar navy tinta, kartu lebih gelap dari latar
             // aksen, tile warna akun & kuning tetap jenuh.
             CanvasBg = Color(0xFF0C2029); SurfaceWhite = Color(0xFF173845)
+            DialogSurface = SurfaceWhite; SheetSurface = CanvasBg
             SurfaceSand = Color(0xFF21485C); Ink = Color(0xFFEAF6FB)
             Paper = Color(0xFF173845); HillBlue = Color(0xFF173845)
             HillCream = Color(0xFF24382E); Shadow = Color(0xFF04141B)
@@ -170,6 +187,45 @@ object MuseColors {
             WorkspaceBorder = Ink
             StatusActive = Teal; StatusNew = Yellow
             DangerRed = Color(0xFFFF6B5E); DangerInk = Color(0xFFFFC9B8)
+        }
+        if (glass) {
+            // Tema Kaca: warna kita persis (langit pucat, navy,
+            // kuning, tile jenuh tidak berubah), permukaan jauh
+            // lebih transparan agar blob warna latar benar-benar
+            // menembus. Frosted diakali alpha + gradien + highlight
+            // (lihat glassSheen), tanpa blur berat agar WebView
+            // warm tetap ringan. Dialog/sheet tetap lebih opak
+            // demi keterbacaan di atas scrim.
+            SurfaceWhite = Color.White.copy(alpha = 0.45f)
+            Paper = Color.White.copy(alpha = 0.52f)
+            SurfaceSand = Color(0xFFD8EEF2).copy(alpha = 0.40f)
+            TealBg = Color(0xFFE2F5F1).copy(alpha = 0.48f)
+            YellowBg = Color(0xFFFFF3D6).copy(alpha = 0.55f)
+            PinkBg = Color(0xFFFFE9E2).copy(alpha = 0.48f)
+            LavenderBg = Color(0xFFEAF6FB).copy(alpha = 0.48f)
+            OrangeBg = Color(0xFFFFE9E2).copy(alpha = 0.48f)
+            DialogSurface = Color.White.copy(alpha = 0.88f)
+            SheetSurface = Color(0xFFE9F5F9).copy(alpha = 0.82f)
+            Shadow = Color(0xFF102A33).copy(alpha = 0.30f)
+            HillBlue = Color(0xFFA8D8EA)
+            HillCream = Color(0xFFFFE3A3)
+            // Teks TIDAK ikut efek kaca (permintaan Arza vc28):
+            // warna solid opak kontras tinggi, tanpa alpha/blur,
+            // agar tajam di atas permukaan semi-transparan + blob
+            // warna. Teks sekunder/muted digelapkan khusus Kaca.
+            Ink = Color(0xFF0A1F27)
+            TextPrimary = Color(0xFF0A1F27)
+            TextSecondary = Color(0xFF27434F)
+            TextMuted = Color(0xFF38525F)
+            TealInk = Color(0xFF063F36)
+            YellowInk = Color(0xFF0A1F27)
+            PinkDeep = Color(0xFF7E2008)
+            LavenderDeep = Color(0xFF0C3D55)
+            OrangeInk = Color(0xFF7E2008)
+            DangerInk = Color(0xFF6E130C)
+            BorderSubtle = Ink
+            BorderStrong = Ink
+            WorkspaceBorder = Ink
         }
     }
 }
@@ -288,9 +344,11 @@ fun MuseVaultTheme(
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
+        // Kaca memakai palet terang kita, hanya transparan.
+        ThemeMode.GLASS -> false
     }
-    MuseColors.applyPalette(dark)
-    key(dark) {
+    MuseColors.applyPalette(dark, glass = mode == ThemeMode.GLASS)
+    key(mode, dark) {
         MaterialTheme(
             colorScheme = if (dark) {
                 museDarkColorScheme()
@@ -315,31 +373,100 @@ fun Modifier.hardShadow(
     cornerRadius: Dp = 20.dp,
     offset: Dp = 3.dp,
     color: Color = MuseColors.Shadow
-): Modifier = drawBehind {
-    val o = offset.toPx()
-    val r = cornerRadius.toPx()
-    val shadowPath = Path().apply {
-        fillType = PathFillType.EvenOdd
-        addRoundRect(
-            RoundRect(
-                left = o,
-                top = o,
-                right = size.width + o,
-                bottom = size.height + o,
-                cornerRadius = CornerRadius(r, r)
+): Modifier {
+    if (MuseColors.glass) {
+        // Kaca: bayangan navy lembut berlapis (bukan hard shadow),
+        // lalu sheen di atas permukaan. Offset keras dimatikan
+        // khusus mode ini; mode lain tidak berubah.
+        return drawWithContent {
+            val r = cornerRadius.toPx()
+            listOf(2f to 0.10f, 5f to 0.08f, 9f to 0.06f)
+                .forEach { (dy, alpha) ->
+                    drawRoundRect(
+                        color = MuseColors.Ink.copy(alpha = alpha),
+                        topLeft = Offset(0f, dy.dp.toPx()),
+                        size = size,
+                        cornerRadius = CornerRadius(r, r)
+                    )
+                }
+            drawContent()
+            drawGlassSheen(r)
+        }
+    }
+    return drawBehind {
+        val o = offset.toPx()
+        val r = cornerRadius.toPx()
+        val shadowPath = Path().apply {
+            fillType = PathFillType.EvenOdd
+            addRoundRect(
+                RoundRect(
+                    left = o,
+                    top = o,
+                    right = size.width + o,
+                    bottom = size.height + o,
+                    cornerRadius = CornerRadius(r, r)
+                )
             )
-        )
+            addRoundRect(
+                RoundRect(
+                    left = 0f,
+                    top = 0f,
+                    right = size.width,
+                    bottom = size.height,
+                    cornerRadius = CornerRadius(r, r)
+                )
+            )
+        }
+        drawPath(shadowPath, color)
+    }
+}
+
+/**
+ * Sheen kaca di atas permukaan yang sudah digambar: gradien
+ * diagonal putih (inner glow) + highlight tipis terang di tepi
+ * atas, terpotong mengikuti radius sudut. Hanya aktif di tema
+ * Kaca; di mode lain modifier ini tidak menggambar apa pun.
+ */
+fun Modifier.glassSheen(cornerRadius: Dp = 16.dp): Modifier {
+    if (!MuseColors.glass) return this
+    return drawWithContent {
+        drawContent()
+        drawGlassSheen(cornerRadius.toPx())
+    }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope
+    .drawGlassSheen(radiusPx: Float) {
+    val clip = Path().apply {
         addRoundRect(
             RoundRect(
-                left = 0f,
-                top = 0f,
-                right = size.width,
-                bottom = size.height,
-                cornerRadius = CornerRadius(r, r)
+                left = 0f, top = 0f,
+                right = size.width, bottom = size.height,
+                cornerRadius = CornerRadius(radiusPx, radiusPx)
             )
         )
     }
-    drawPath(shadowPath, color)
+    clipPath(clip) {
+        drawRect(
+            brush = Brush.linearGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.42f),
+                    Color.White.copy(alpha = 0.10f),
+                    Color.Transparent
+                ),
+                start = Offset(0f, 0f),
+                end = Offset(size.width, size.height)
+            )
+        )
+        // Highlight tepi atas: garis terang tipis inset dari sudut.
+        val inset = radiusPx * 0.55f
+        drawLine(
+            color = Color.White.copy(alpha = 0.85f),
+            start = Offset(inset, 1.2.dp.toPx()),
+            end = Offset(size.width - inset, 1.2.dp.toPx()),
+            strokeWidth = 1.6.dp.toPx()
+        )
+    }
 }
 
 /**
@@ -395,25 +522,75 @@ fun MonitorCanvasBackground(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MuseColors.CanvasBg)
+            .background(
+                if (MuseColors.glass) {
+                    Brush.linearGradient(
+                        colors = listOf(
+                            MuseColors.Sky,
+                            MuseColors.CanvasBg,
+                            MuseColors.HillCream.copy(alpha = 0.75f),
+                            MuseColors.TealSoft.copy(alpha = 0.65f)
+                        ),
+                        start = Offset(0f, 0f),
+                        end = Offset(900f, 1600f)
+                    )
+                } else {
+                    Brush.verticalGradient(
+                        listOf(MuseColors.CanvasBg, MuseColors.CanvasBg)
+                    )
+                }
+            )
     ) {
         // Bukit/gelombang lembut sangat subtil di area header.
         Canvas(modifier = Modifier.fillMaxSize()) {
             drawOval(
-                color = MuseColors.HillCream.copy(alpha = 0.55f),
+                color = MuseColors.HillCream.copy(
+                    alpha = if (MuseColors.glass) 0.85f else 0.55f),
                 topLeft = Offset(-size.width * 0.25f, -size.height * 0.16f),
                 size = Size(size.width * 1.1f, size.height * 0.30f)
             )
             drawOval(
-                color = MuseColors.HillBlue.copy(alpha = 0.75f),
+                color = MuseColors.HillBlue.copy(
+                    alpha = if (MuseColors.glass) 0.95f else 0.75f),
                 topLeft = Offset(size.width * 0.35f, -size.height * 0.10f),
                 size = Size(size.width * 1.0f, size.height * 0.26f)
             )
             drawOval(
-                color = MuseColors.HillBlue.copy(alpha = 0.45f),
+                color = MuseColors.HillBlue.copy(
+                    alpha = if (MuseColors.glass) 0.75f else 0.45f),
                 topLeft = Offset(-size.width * 0.45f, size.height * 0.06f),
                 size = Size(size.width * 0.95f, size.height * 0.22f)
             )
+            if (MuseColors.glass) {
+                // Blob warna jenuh kita sendiri di belakang kaca
+                // agar transparansi kartu benar-benar terlihat
+                // menembus warna; palet tidak digeser.
+                drawCircle(
+                    color = MuseColors.Yellow.copy(alpha = 0.62f),
+                    radius = size.width * 0.20f,
+                    center = Offset(size.width * 0.88f, size.height * 0.09f)
+                )
+                drawCircle(
+                    color = MuseColors.Teal.copy(alpha = 0.42f),
+                    radius = size.width * 0.26f,
+                    center = Offset(size.width * 0.04f, size.height * 0.40f)
+                )
+                drawCircle(
+                    color = MuseColors.Orange.copy(alpha = 0.34f),
+                    radius = size.width * 0.18f,
+                    center = Offset(size.width * 0.94f, size.height * 0.58f)
+                )
+                drawCircle(
+                    color = MuseColors.Blue.copy(alpha = 0.30f),
+                    radius = size.width * 0.24f,
+                    center = Offset(size.width * 0.16f, size.height * 0.82f)
+                )
+                drawCircle(
+                    color = MuseColors.Mint.copy(alpha = 0.40f),
+                    radius = size.width * 0.15f,
+                    center = Offset(size.width * 0.72f, size.height * 0.94f)
+                )
+            }
         }
         content()
     }
@@ -430,14 +607,29 @@ fun MuseCard(
     onClick: (() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
-    val cardModifier = modifier.hardShadow(cornerRadius = 20.dp)
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (MuseColors.glass && pressed) 0.98f else 1f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
+        label = "glass_card_press"
+    )
+    val cardModifier = modifier
+        .graphicsLayer {
+            scaleX = pressScale
+            scaleY = pressScale
+        }
+        .hardShadow(cornerRadius = 20.dp)
+    val effectiveBorderWidth =
+        if (MuseColors.glass) 1.5.dp else borderWidth
     if (onClick != null) {
         Surface(
             onClick = onClick,
+            interactionSource = interactionSource,
             modifier = cardModifier,
             shape = shape,
             color = containerColor,
-            border = BorderStroke(borderWidth, borderColor),
+            border = BorderStroke(effectiveBorderWidth, borderColor),
             shadowElevation = 0.dp,
             content = content
         )
@@ -446,7 +638,7 @@ fun MuseCard(
             modifier = cardModifier,
             shape = shape,
             color = containerColor,
-            border = BorderStroke(borderWidth, borderColor),
+            border = BorderStroke(effectiveBorderWidth, borderColor),
             shadowElevation = 0.dp,
             content = content
         )

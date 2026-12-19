@@ -6,8 +6,12 @@ import android.content.Context
 import android.view.ViewGroup
 import android.webkit.WebView
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,6 +43,7 @@ import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
@@ -60,7 +65,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -87,6 +94,7 @@ fun WebViewWorkspaceScreen(
     onSwitchAccount: (MuseAccount) -> Unit,
     onAddAccount: () -> Unit,
     onSyncUsage: (WebView) -> Unit,
+    isQuotaSyncing: Boolean = false,
     onWebAction: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -123,6 +131,7 @@ fun WebViewWorkspaceScreen(
             onRefresh = { currentWebView?.reload() },
             onOpenAccountPicker = { showAccountPicker = true },
             onSyncUsage = { currentWebView?.let { latestOnSyncUsage(it) } },
+            isQuotaSyncing = isQuotaSyncing,
             onWebAction = { testId -> latestOnWebAction(testId) }
         )
 
@@ -160,6 +169,61 @@ fun WebViewWorkspaceScreen(
                         (webView.parent as? ViewGroup)?.removeView(webView)
                     }
                 )
+            }
+
+            if (isQuotaSyncing) {
+                // Sync kuota manual workspace (vc27): panel
+                // Pengaturan -> Umum berjalan di WebView yang
+                // tetap terpasang/terlihat oleh Chromium di
+                // balik overlay native ini (jangan detach/pause,
+                // timer/hidrasi/klik programatis harus tetap
+                // jalan), tetapi tidak terlihat user dan
+                // sentuhan ke WebView diblokir selama sync.
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            MuseColors.CanvasBg.copy(alpha = 0.94f)
+                        )
+                        .clickable(
+                            interactionSource = remember {
+                                MutableInteractionSource()
+                            },
+                            indication = null
+                        ) { },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = if (MuseColors.glass) {
+                            MuseColors.CanvasBg.copy(alpha = 0.82f)
+                        } else {
+                            MuseColors.CanvasBg
+                        },
+                        border = BorderStroke(1.5.dp, MuseColors.Ink),
+                        modifier = Modifier.padding(24.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(
+                                horizontal = 28.dp, vertical = 24.dp
+                            ),
+                            horizontalAlignment =
+                                Alignment.CenterHorizontally
+                        ) {
+                            CircularProgressIndicator(
+                                color = MuseColors.TealDeep,
+                                modifier = Modifier.size(36.dp)
+                            )
+                            Spacer(Modifier.height(14.dp))
+                            Text(
+                                text = "Sync kuota ...",
+                                style = MaterialTheme.typography
+                                    .titleMedium,
+                                color = MuseColors.Ink
+                            )
+                        }
+                    }
+                }
             }
 
             if (showAccountPicker) {
@@ -201,6 +265,7 @@ private fun AccountTabBar(
     onRefresh: () -> Unit,
     onOpenAccountPicker: () -> Unit,
     onSyncUsage: () -> Unit,
+    isQuotaSyncing: Boolean = false,
     onWebAction: (String) -> Unit
 ) {
     val listState = rememberLazyListState()
@@ -215,8 +280,28 @@ private fun AccountTabBar(
     }
 
     Surface(
-        color = MuseColors.CanvasBg,
-        modifier = Modifier.fillMaxWidth()
+        color = if (MuseColors.glass) {
+            Color.Transparent
+        } else {
+            MuseColors.CanvasBg
+        },
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (MuseColors.glass) {
+                    Modifier.background(
+                        Brush.horizontalGradient(
+                            listOf(
+                                MuseColors.Sky.copy(alpha = 0.75f),
+                                MuseColors.CanvasBg.copy(alpha = 0.65f),
+                                MuseColors.YellowSoft.copy(alpha = 0.70f)
+                            )
+                        )
+                    )
+                } else {
+                    Modifier
+                }
+            )
     ) {
         Column {
             Row(
@@ -308,12 +393,17 @@ private fun AccountTabBar(
                 )
                 IconButton(
                     onClick = onSyncUsage,
+                    enabled = !isQuotaSyncing,
                     modifier = Modifier.size(36.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.QueryStats,
                         contentDescription = "Sinkronkan kuota Muse",
-                        tint = MuseColors.TealDeep
+                        tint = if (isQuotaSyncing) {
+                            MuseColors.TextMuted
+                        } else {
+                            MuseColors.TealDeep
+                        }
                     )
                 }
             }
@@ -345,13 +435,31 @@ private fun AccountTabChip(
         if (showBadge) append(", ${account.unreadCount} balasan baru")
     }
 
+    val chipScale by animateFloatAsState(
+        targetValue = if (MuseColors.glass && isActive) 1.05f else 1f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 380f),
+        label = "glass_tab_chip_scale"
+    )
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(14.dp),
-        color = if (isActive) MuseColors.Yellow else MuseColors.SurfaceWhite,
-        border = BorderStroke(2.dp, MuseColors.Ink),
+        color = when {
+            isActive && MuseColors.glass ->
+                MuseColors.Yellow.copy(alpha = 0.88f)
+            isActive -> MuseColors.Yellow
+            else -> MuseColors.SurfaceWhite
+        },
+        border = BorderStroke(
+            if (MuseColors.glass) 1.5.dp else 2.dp, MuseColors.Ink
+        ),
         shadowElevation = 0.dp,
-        modifier = Modifier.semantics { contentDescription = description }
+        modifier = Modifier
+            .graphicsLayer {
+                scaleX = chipScale
+                scaleY = chipScale
+            }
+            .glassSheen(cornerRadius = 14.dp)
+            .semantics { contentDescription = description }
     ) {
         Row(
             modifier = Modifier
@@ -383,7 +491,7 @@ private fun AccountTabChip(
                     Text(
                         text = if (account.unreadCount > 99) "99+" else "${account.unreadCount}",
                         style = MaterialTheme.typography.labelMedium,
-                        color = MuseColors.SurfaceWhite,
+                        color = Color.White,
                         maxLines = 1,
                         modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                     )
@@ -437,9 +545,11 @@ private fun WebShortcutChip(
         onClick = onClick,
         shape = RoundedCornerShape(12.dp),
         color = MuseColors.SurfaceWhite,
-        border = BorderStroke(2.dp, MuseColors.Ink),
+        border = BorderStroke(
+            if (MuseColors.glass) 1.5.dp else 2.dp, MuseColors.Ink
+        ),
         shadowElevation = 0.dp,
-        modifier = modifier
+        modifier = modifier.glassSheen(cornerRadius = 12.dp)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
@@ -465,8 +575,8 @@ private fun WebShortcutChip(
 }
 
 /**
- * Pemilih akun skala besar: pencarian label/nama terdeteksi/email,
- * urutan pinned dulu lalu terakhir dibuka. LazyColumn agar ringan
+ * Pemilih akun skala besar: pencarian label/nama terdeteksi/email/kategori,
+ * urutan manual dashboard (pinned dulu lalu sortOrder). LazyColumn agar ringan
  * untuk 100 akun; chip tab tetap untuk akun yang sering dipakai.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -486,7 +596,7 @@ private fun AccountPickerSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MuseColors.CanvasBg,
+        containerColor = MuseColors.SheetSurface,
         contentColor = MuseColors.Ink,
         shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)
     ) {

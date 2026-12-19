@@ -52,6 +52,17 @@ object OpsDiagnosticsLogic {
     private val TRPC_PROCEDURE = Regex(
         "[A-Za-z_$][A-Za-z0-9_$]*(\\.[A-Za-z_$][A-Za-z0-9_$]*){0,5}"
     )
+    private val QUOTA_KEYWORD = Regex(
+        "(usage|quota|subscription|token|batas|penggunaan|kuota|" +
+            "settings|pengaturan|langganan|profile|profil|dock|nav|" +
+            "menu|more|account|akun)",
+        RegexOption.IGNORE_CASE
+    )
+    /** Penanda keberadaan field kuota: hanya nama field allowlist. */
+    private val QUOTA_PAYLOAD_MARKERS = setOf(
+        "subscription", "percentUsed", "usedPercent", "resetsAt",
+        "resetAt", "usageRow", "topup", "batasMingguan", "digunakan"
+    )
     private val TRPC_PRIORITY = Regex(
         "(chat|thread|message|conversation|notification|inbox|list)",
         RegexOption.IGNORE_CASE
@@ -189,6 +200,49 @@ object OpsDiagnosticsLogic {
     private fun sanitizeReplyCount(raw: Int?): Int? =
         raw?.takeIf { it >= 0 }?.coerceAtMost(999)
 
+    /** Penanda field kuota: hanya nilai allowlist persis. */
+    fun sanitizeQuotaPayloadMarkers(markers: List<String>): List<String> =
+        markers.asSequence()
+            .map { it.trim() }
+            .filter { it in QUOTA_PAYLOAD_MARKERS }
+            .distinct()
+            .take(QUOTA_PAYLOAD_MARKERS.size)
+            .toList()
+
+    /** Tahap jalur panel Penggunaan: hanya nilai allowlist. */
+    private val QUOTA_PANEL_STAGES = setOf(
+        "not_started", "settings_trigger_not_found", "dock_opened",
+        "settings_opened",
+        "usage_item_not_found", "usage_opened", "general_opened",
+        "quota_text_not_found",
+        "parsed", "closed", "panel_closed", "panel_close_failed",
+        "draft_present", "route_changed"
+    )
+
+    fun sanitizeQuotaPanelStage(raw: String?): String =
+        raw?.trim()?.lowercase().orEmpty()
+            .takeIf { it in QUOTA_PANEL_STAGES } ?: ""
+
+    /** Urutan tahap panel: allowlist, tanpa duplikat berurutan. */
+    fun sanitizeQuotaPanelStages(stages: List<String>): List<String> =
+        stages.asSequence()
+            .map { sanitizeQuotaPanelStage(it) }
+            .filter { it.isNotEmpty() }
+            .fold(mutableListOf<String>()) { acc, stage ->
+                if (acc.lastOrNull() != stage) acc.add(stage)
+                acc
+            }
+            .take(10)
+
+    /** Penanda DOM kuota: wajib berkait kata kunci kuota. */
+    fun sanitizeQuotaDomMarkers(markers: List<String>): List<String> =
+        markers.asSequence()
+            .map { sanitizeToken(it, MAX_MARKER_LENGTH) }
+            .filter { it.isNotEmpty() && QUOTA_KEYWORD.containsMatchIn(it) }
+            .distinct()
+            .take(MAX_MARKERS)
+            .toList()
+
     fun sanitizeReplyRouteType(raw: String?): String =
         raw?.trim()?.lowercase().orEmpty()
             .takeIf { it in REPLY_ROUTE_TYPES } ?: ""
@@ -238,7 +292,18 @@ object OpsDiagnosticsLogic {
         replyLastNetworkEventAtEpochMs: Long = 0L,
         replyBackgroundReloadAtEpochMs: Long = 0L,
         replyWarm: Boolean? = null,
-        replyReloadDeferReason: String = ""
+        replyReloadDeferReason: String = "",
+        quotaCheckedAtEpochMs: Long = 0L,
+        quotaActionHttpStatus: Int? = null,
+        quotaGetHttpStatus: Int? = null,
+        quotaPayloadMarkers: List<String> = emptyList(),
+        quotaTopKeys: List<String> = emptyList(),
+        quotaDomMarkers: List<String> = emptyList(),
+        quotaActionIdFound: Boolean? = null,
+        quotaPanelStage: String = "",
+        quotaPanelStages: List<String> = emptyList(),
+        quotaPanelMarkers: List<String> = emptyList(),
+        quotaPanelTrpcProcedures: List<String> = emptyList()
     ): OpsDiagnostics {
         val cleanCode = sanitizeErrorCode(lastErrorCode)
         val cleanHost = sanitizeErrorHost(lastErrorHost)
@@ -273,7 +338,22 @@ object OpsDiagnosticsLogic {
                 replyBackgroundReloadAtEpochMs.coerceAtLeast(0L),
             replyWarm = replyWarm,
             replyReloadDeferReason =
-                sanitizeReloadDeferReason(replyReloadDeferReason)
+                sanitizeReloadDeferReason(replyReloadDeferReason),
+            quotaCheckedAtEpochMs = quotaCheckedAtEpochMs.coerceAtLeast(0L),
+            quotaActionHttpStatus =
+                quotaActionHttpStatus?.takeIf { it in 100..599 },
+            quotaGetHttpStatus =
+                quotaGetHttpStatus?.takeIf { it in 100..599 },
+            quotaPayloadMarkers =
+                sanitizeQuotaPayloadMarkers(quotaPayloadMarkers),
+            quotaTopKeys = sanitizeSessionKeys(quotaTopKeys),
+            quotaDomMarkers = sanitizeQuotaDomMarkers(quotaDomMarkers),
+            quotaActionIdFound = quotaActionIdFound,
+            quotaPanelStage = sanitizeQuotaPanelStage(quotaPanelStage),
+            quotaPanelStages = sanitizeQuotaPanelStages(quotaPanelStages),
+            quotaPanelMarkers = sanitizeQuotaDomMarkers(quotaPanelMarkers),
+            quotaPanelTrpcProcedures =
+                sanitizeTrpcProcedures(quotaPanelTrpcProcedures)
         )
     }
 
@@ -377,6 +457,74 @@ object OpsDiagnosticsLogic {
                 appendLine("-")
             } else {
                 diagnostics.trpcProcedures.forEach { appendLine("- $it") }
+            }
+            appendLine(
+                "Sync kuota terakhir gagal dicek (epoch ms): " +
+                    diagnostics.quotaCheckedAtEpochMs
+            )
+            appendLine(
+                "HTTP Server Action kuota: " +
+                    (diagnostics.quotaActionHttpStatus?.toString()
+                        ?: "belum dicek")
+            )
+            appendLine(
+                "HTTP GET / fallback kuota: " +
+                    (diagnostics.quotaGetHttpStatus?.toString()
+                        ?: "belum dicek")
+            )
+            appendLine(
+                "Field kuota ada di payload: " +
+                    diagnostics.quotaPayloadMarkers
+                        .ifEmpty { listOf("-") }.joinToString(", ")
+            )
+            appendLine(
+                "Key tingkat atas payload kuota: " +
+                    diagnostics.quotaTopKeys
+                        .ifEmpty { listOf("-") }.joinToString(", ")
+            )
+            appendLine("Penanda DOM kandidat kuota:")
+            if (diagnostics.quotaDomMarkers.isEmpty()) {
+                appendLine("-")
+            } else {
+                diagnostics.quotaDomMarkers.forEach {
+                    appendLine("- $it")
+                }
+            }
+            appendLine(
+                "Action-id subscription ketemu: " +
+                    when (diagnostics.quotaActionIdFound) {
+                        true -> "ya"
+                        false -> "tidak"
+                        null -> "belum dicek"
+                    }
+            )
+            appendLine(
+                "Tahap panel Penggunaan kuota: " +
+                    diagnostics.quotaPanelStages
+                        .ifEmpty {
+                            listOf(diagnostics.quotaPanelStage)
+                                .filter { it.isNotEmpty() }
+                        }
+                        .ifEmpty { listOf("belum dicek") }
+                        .joinToString(" -> ")
+            )
+            appendLine("Penanda DOM panel Penggunaan:")
+            if (diagnostics.quotaPanelMarkers.isEmpty()) {
+                appendLine("-")
+            } else {
+                diagnostics.quotaPanelMarkers.forEach {
+                    appendLine("- $it")
+                }
+            }
+            appendLine(
+                "Prosedur tRPC selama panel Penggunaan (nama saja):"
+            )
+            if (diagnostics.quotaPanelTrpcProcedures.isEmpty()) {
+                appendLine("-")
+            } else {
+                diagnostics.quotaPanelTrpcProcedures.forEach {
+                    appendLine("- $it")
+                }
             }
             appendLine("Endpoint same-origin (pathname saja):")
             if (diagnostics.endpointPaths.isEmpty()) {

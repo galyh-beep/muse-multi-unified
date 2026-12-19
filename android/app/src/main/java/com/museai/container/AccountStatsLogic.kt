@@ -168,13 +168,12 @@ object AccountStatsLogic {
                     account.label.lowercase(Locale.ROOT).contains(q) ||
                     account.detectedName.orEmpty()
                         .lowercase(Locale.ROOT).contains(q) ||
-                    account.email.lowercase(Locale.ROOT).contains(q)
+                    account.email.lowercase(Locale.ROOT).contains(q) ||
+                    account.category.lowercase(Locale.ROOT).contains(q)
             }
-            .sortedWith(
-                compareByDescending<MuseAccount> { it.pinned }
-                    .thenByDescending { it.lastOpenedEpochMs }
-                    .thenBy { it.label.lowercase(Locale.ROOT) }
-            )
+            // vc30: urutan manual yang sama dengan dashboard
+            // (pin di atas, lalu sortOrder, stabil).
+            .let { AccountOrderLogic.ordered(it) }
     }
 
 }

@@ -64,7 +64,8 @@ contextBridge.exposeInMainWorld('MuseTokenBridge', {
 contextBridge.exposeInMainWorld('MuseOpsBridge', {
   onIdentity: (name) => ipcRenderer.send('ops-identity', String(name || '').slice(0, 60)),
   onQuota: (json) => ipcRenderer.send('ops-quota', String(json || '').slice(0, 4096)),
-  onQuotaSyncFailed: () => ipcRenderer.send('ops-quota-failed'),
+  onQuotaSyncFailed: (code) =>
+    ipcRenderer.send('ops-quota-failed', String(code || '').slice(0, 40)),
   onApprovals: (count) => ipcRenderer.send('ops-approvals', Number(count)),
   onScheduledTasks: (json) => ipcRenderer.send('ops-scheduled-tasks', String(json || '').slice(0, 4096)),
   onSessionStatus: (vmState, vmName, expired) =>
@@ -89,6 +90,9 @@ ipcRenderer.on('token-check-requested', () => {
 });
 ipcRenderer.on('quota-sync-requested', () => {
   window.dispatchEvent(new CustomEvent('muse-quota-sync-requested'));
+});
+ipcRenderer.on('quota-sync-auto-requested', () => {
+  window.dispatchEvent(new CustomEvent('muse-quota-sync-auto-requested'));
 });
 
 function inject(code) {

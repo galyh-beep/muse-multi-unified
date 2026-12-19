@@ -12,7 +12,11 @@ import java.util.Locale
  *  "exportedAt":"<ISO-8601>","platform":"android",
  *  "accounts":[{"label":"...","email":"...",
  *   "emailSource":"auto|manual|","muted":false,"pinned":false,
- *   "accentId":"mint"}]}
+ *   "accentId":"mint","sortOrder":0,"category":""}]}
+ *
+ * sortOrder/category (vc30) opsional: file lama tanpa field ini
+ * tetap bisa di-restore (sortOrder mengikuti urutan file,
+ * category kosong).
  *
  * Cookie/sesi/token TIDAK pernah ikut diekspor.
  */
@@ -31,7 +35,11 @@ object BackupLogic {
         val emailSource: String = "",
         val muted: Boolean = false,
         val pinned: Boolean = false,
-        val accentId: String = DEFAULT_ACCENT_ID
+        val accentId: String = DEFAULT_ACCENT_ID,
+        /** Urutan manual dalam kelompok pin/non-pin; null = file lama. */
+        val sortOrder: Int? = null,
+        /** Kategori bebas; kosong = Tanpa kategori. */
+        val category: String = ""
     )
 
     data class MergeResult(
@@ -63,7 +71,9 @@ object BackupLogic {
             emailSource = source,
             muted = raw.muted,
             pinned = raw.pinned,
-            accentId = raw.accentId.takeIf { it in KNOWN_ACCENT_IDS } ?: DEFAULT_ACCENT_ID
+            accentId = raw.accentId.takeIf { it in KNOWN_ACCENT_IDS } ?: DEFAULT_ACCENT_ID,
+            sortOrder = raw.sortOrder?.coerceAtLeast(0),
+            category = AccountOrderLogic.normalizeCategory(raw.category)
         )
     }
 
@@ -115,6 +125,8 @@ object BackupLogic {
             sb.append(",\"muted\":").append(normalized.muted)
             sb.append(",\"pinned\":").append(normalized.pinned)
             sb.append(",\"accentId\":").append(jsonString(normalized.accentId))
+            sb.append(",\"sortOrder\":").append(normalized.sortOrder ?: index)
+            sb.append(",\"category\":").append(jsonString(normalized.category))
             sb.append('}')
         }
         sb.append("]}")
@@ -143,7 +155,11 @@ object BackupLogic {
                 emailSource = obj["emailSource"] as? String ?: "",
                 muted = obj["muted"] as? Boolean ?: false,
                 pinned = obj["pinned"] as? Boolean ?: false,
-                accentId = obj["accentId"] as? String ?: DEFAULT_ACCENT_ID
+                accentId = obj["accentId"] as? String ?: DEFAULT_ACCENT_ID,
+                sortOrder = (obj["sortOrder"] as? Number)?.toInt()?.coerceAtLeast(0),
+                category = AccountOrderLogic.normalizeCategory(
+                    obj["category"] as? String ?: ""
+                )
             )
         }
     }

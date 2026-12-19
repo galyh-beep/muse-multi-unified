@@ -11,7 +11,8 @@
  *   "platform": "windows",
  *   "accounts": [
  *     { "label": "...", "email": "...", "emailSource": "auto|manual|",
- *       "muted": false, "pinned": false, "accentId": "mint" }
+ *       "muted": false, "pinned": false, "accentId": "mint",
+ *       "sortOrder": 0, "category": "" }
  *   ]
  * }
  *
@@ -23,6 +24,16 @@ const { cleanEmail } = require('./store');
 
 const BACKUP_APP = 'muse-multi-unified';
 const BACKUP_VERSION = 1;
+
+/** Kategori bebas akun (vc30): trim, rapatkan spasi, maks 40. */
+function cleanCategory(value) {
+  return String(value || '').trim().replace(/\s+/g, ' ').slice(0, 40).trim();
+}
+
+/** sortOrder backup: bilangan bulat >=0, selain itu null (file lama). */
+function cleanSortOrder(value) {
+  return Number.isInteger(value) && value >= 0 ? value : null;
+}
 
 /**
  * Pemetaan warna Windows <-> Android.
@@ -92,12 +103,15 @@ function normalizeBackupAccount(entry) {
     pinned: entry.pinned === true,
     accentId: String(entry.accentId || '').trim().toLowerCase(),
     colorIndex: accentToColorIndex(entry.accentId),
+    sortOrder: cleanSortOrder(entry.sortOrder),
+    category: cleanCategory(entry.category),
   };
 }
 
 /**
  * Susun objek backup dari akun Windows saat ini.
- * accounts: [{ label|name, email, emailSource, muted, pinned, colorIndex }]
+ * accounts: [{ label|name, email, emailSource, muted, pinned, colorIndex,
+ *              sortOrder, category }]
  */
 function buildBackup(accounts, exportedAt) {
   const when =
@@ -109,7 +123,7 @@ function buildBackup(accounts, exportedAt) {
     backupVersion: BACKUP_VERSION,
     exportedAt: when.toISOString(),
     platform: 'windows',
-    accounts: (Array.isArray(accounts) ? accounts : []).map((a) => {
+    accounts: (Array.isArray(accounts) ? accounts : []).map((a, index) => {
       const email = cleanEmail(a && a.email) || '';
       return {
         label: cleanLabel(a && (a.label != null ? a.label : a.name)),
@@ -118,6 +132,8 @@ function buildBackup(accounts, exportedAt) {
         muted: !!(a && a.muted),
         pinned: !!(a && a.pinned),
         accentId: colorIndexToAccent(a && a.colorIndex),
+        sortOrder: cleanSortOrder(a && a.sortOrder) ?? index,
+        category: cleanCategory(a && a.category),
       };
     }),
   };
@@ -229,6 +245,8 @@ module.exports = {
   accentToColorIndex,
   backupFilename,
   cleanLabel,
+  cleanCategory,
+  cleanSortOrder,
   normalizeBackupAccount,
   buildBackup,
   serializeBackup,

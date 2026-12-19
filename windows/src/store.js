@@ -51,6 +51,12 @@ function defaultStats() {
     // Pin card (v2.1.0): akun ter-pin tampil paling atas di
     // dashboard. Data lama tanpa field ini = false (default).
     pinned: false,
+    // Urutan manual + kategori (vc30, format backup bersama).
+    // UI urutan/kategori Windows belum ada; field disimpan agar
+    // backup dari Android tidak hilang saat restore di Windows.
+    // sortOrder null = belum diatur (urutan slot lama).
+    sortOrder: null,
+    category: '',
     // Default true seperti Android: akun yang sudah dipakai umumnya
     // masih login; dikoreksi saat sesi dibuka lagi.
     loggedIn: true,
@@ -76,6 +82,7 @@ function defaultStats() {
     detectedName: '',
     detectedNameCheckedAt: 0,
     // { planName, weeklyUsedPercent, weeklyResetText,
+    //   weeklyResetAtEpochMs (0 = belum terbaca / data lama),
     //   additionalUsedPercent, additionalLeftText,
     //   additionalPermanent, source, checkedAt }
     quota: null,
@@ -220,6 +227,29 @@ class Store {
     const value = !!pinned;
     if (s.pinned !== value) {
       s.pinned = value;
+      this.saveStats(slotId, s);
+    }
+  }
+
+  setSortOrder(slotId, sortOrder) {
+    const s = this.getStats(slotId);
+    const value =
+      Number.isInteger(sortOrder) && sortOrder >= 0 ? sortOrder : null;
+    if (s.sortOrder !== value) {
+      s.sortOrder = value;
+      this.saveStats(slotId, s);
+    }
+  }
+
+  setCategory(slotId, category) {
+    const s = this.getStats(slotId);
+    const value = String(category || '')
+      .trim()
+      .replace(/\s+/g, ' ')
+      .slice(0, 40)
+      .trim();
+    if (s.category !== value) {
+      s.category = value;
       this.saveStats(slotId, s);
     }
   }

@@ -55,7 +55,7 @@ fun AddAccountSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MuseColors.CanvasBg,
+        containerColor = MuseColors.SheetSurface,
         contentColor = MuseColors.Ink,
         shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)
     ) {

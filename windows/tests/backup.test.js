@@ -55,6 +55,8 @@ test('serialize backup sesuai format bersama, tanpa sesi/token', () => {
       muted: true,
       pinned: true,
       accentId: 'cyan',
+      sortOrder: 0,
+      category: '',
     },
     {
       label: 'Kerja',
@@ -63,6 +65,8 @@ test('serialize backup sesuai format bersama, tanpa sesi/token', () => {
       muted: false,
       pinned: false,
       accentId: 'lavender',
+      sortOrder: 1,
+      category: '',
     },
   ]);
   assert.ok(!/cookie|token|session/i.test(text));
@@ -159,4 +163,35 @@ test('plan restore: sudah 10 akun, semua overflow', () => {
   assert.strictEqual(plan.toAdd.length, 0);
   assert.strictEqual(plan.skippedCount, 0);
   assert.strictEqual(plan.overflowCount, 1);
+});
+
+test('sortOrder+category round-trip, file lama tetap bisa di-restore', () => {
+  const text = backup.serializeBackup(
+    [
+      { label: 'Satu', pinned: true, colorIndex: 0, sortOrder: 3, category: ' Inti ' },
+      { label: 'Dua', colorIndex: 1 },
+    ],
+    new Date('2026-12-19T14:17:00.000Z'),
+  );
+  const parsed = backup.parseBackup(text);
+  assert.strictEqual(parsed.accounts[0].sortOrder, 3);
+  assert.strictEqual(parsed.accounts[0].category, 'Inti');
+  // Tanpa sortOrder: urutan file dipakai saat ekspor.
+  assert.strictEqual(parsed.accounts[1].sortOrder, 1);
+  assert.strictEqual(parsed.accounts[1].category, '');
+
+  const legacy = backup.parseBackup(JSON.stringify({
+    app: 'muse-multi-unified',
+    backupVersion: 1,
+    accounts: [{ label: 'Lama', pinned: true, accentId: 'mint' }],
+  }));
+  assert.strictEqual(legacy.accounts[0].sortOrder, null);
+  assert.strictEqual(legacy.accounts[0].category, '');
+  const plan = backup.planRestore([], legacy.accounts, 10);
+  assert.strictEqual(plan.toAdd.length, 1);
+
+  assert.strictEqual(backup.cleanCategory('  Inti   Tim '), 'Inti Tim');
+  assert.strictEqual(backup.cleanSortOrder(-1), null);
+  assert.strictEqual(backup.cleanSortOrder(1.5), null);
+  assert.strictEqual(backup.cleanSortOrder(2), 2);
 });

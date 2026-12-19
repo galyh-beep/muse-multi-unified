@@ -2,6 +2,7 @@ package com.museai.container
 
 import android.content.Context
 import com.museai.container.ui.AccentPreset
+import com.museai.container.ui.CardDisplayMode
 import com.museai.container.ui.AccountStatus
 import com.museai.container.ui.DailyActivityPoint
 import com.museai.container.ui.MuseAccount
@@ -25,6 +26,15 @@ class AccountRepository(context: Context) {
 
     fun saveThemeMode(mode: ThemeMode) {
         prefs.edit().putString(KEY_THEME_MODE, mode.name).apply()
+    }
+
+    fun loadCardDisplayMode(): CardDisplayMode =
+        CardDisplayMode.entries.firstOrNull {
+            it.name == prefs.getString(KEY_CARD_DISPLAY_MODE, CardDisplayMode.FULL.name)
+        } ?: CardDisplayMode.FULL
+
+    fun saveCardDisplayMode(mode: CardDisplayMode) {
+        prefs.edit().putString(KEY_CARD_DISPLAY_MODE, mode.name).apply()
     }
 
     fun loadAccounts(): List<MuseAccount> {
@@ -171,14 +181,87 @@ class AccountRepository(context: Context) {
                                     replyReloadDeferReason =
                                         d.optString(
                                             "replyReloadDeferReason", ""
-                                        )
+                                        ),
+                                    quotaCheckedAtEpochMs =
+                                        d.optLong("quotaCheckedAtEpochMs", 0L),
+                                    quotaActionHttpStatus = if (
+                                        d.has("quotaActionHttpStatus") &&
+                                        !d.isNull("quotaActionHttpStatus")
+                                    ) d.optInt("quotaActionHttpStatus") else null,
+                                    quotaGetHttpStatus = if (
+                                        d.has("quotaGetHttpStatus") &&
+                                        !d.isNull("quotaGetHttpStatus")
+                                    ) d.optInt("quotaGetHttpStatus") else null,
+                                    quotaPayloadMarkers =
+                                        d.optJSONArray("quotaPayloadMarkers")
+                                            ?.let { arr ->
+                                                buildList(arr.length()) {
+                                                    for (j in 0 until arr.length()) {
+                                                        add(arr.optString(j, ""))
+                                                    }
+                                                }
+                                            } ?: emptyList(),
+                                    quotaTopKeys =
+                                        d.optJSONArray("quotaTopKeys")
+                                            ?.let { arr ->
+                                                buildList(arr.length()) {
+                                                    for (j in 0 until arr.length()) {
+                                                        add(arr.optString(j, ""))
+                                                    }
+                                                }
+                                            } ?: emptyList(),
+                                    quotaDomMarkers =
+                                        d.optJSONArray("quotaDomMarkers")
+                                            ?.let { arr ->
+                                                buildList(arr.length()) {
+                                                    for (j in 0 until arr.length()) {
+                                                        add(arr.optString(j, ""))
+                                                    }
+                                                }
+                                            } ?: emptyList(),
+                                    quotaActionIdFound = if (
+                                        d.has("quotaActionIdFound") &&
+                                        !d.isNull("quotaActionIdFound")
+                                    ) d.optBoolean("quotaActionIdFound")
+                                    else null,
+                                    quotaPanelStage =
+                                        d.optString("quotaPanelStage", ""),
+                                    quotaPanelStages =
+                                        d.optJSONArray("quotaPanelStages")
+                                            ?.let { arr ->
+                                                buildList(arr.length()) {
+                                                    for (j in 0 until arr.length()) {
+                                                        add(arr.optString(j, ""))
+                                                    }
+                                                }
+                                            } ?: emptyList(),
+                                    quotaPanelMarkers =
+                                        d.optJSONArray("quotaPanelMarkers")
+                                            ?.let { arr ->
+                                                buildList(arr.length()) {
+                                                    for (j in 0 until arr.length()) {
+                                                        add(arr.optString(j, ""))
+                                                    }
+                                                }
+                                            } ?: emptyList(),
+                                    quotaPanelTrpcProcedures =
+                                        d.optJSONArray(
+                                            "quotaPanelTrpcProcedures"
+                                        )?.let { arr ->
+                                            buildList(arr.length()) {
+                                                for (j in 0 until arr.length()) {
+                                                    add(arr.optString(j, ""))
+                                                }
+                                            }
+                                        } ?: emptyList()
                                 ).takeIf {
                                     it.checkedAtEpochMs > 0L ||
                                         it.lastErrorAtEpochMs > 0L ||
                                         it.replyCheckedAtEpochMs > 0L ||
                                         it.replyBackgroundReloadAtEpochMs > 0L ||
                                         it.replyWarm != null ||
-                                        it.replyReloadDeferReason.isNotEmpty()
+                                        it.replyReloadDeferReason.isNotEmpty() ||
+                                        it.quotaCheckedAtEpochMs > 0L
                                 }
                             },
                             scheduledTasks = obj.optJSONArray("scheduledTasks")?.let { arr ->
@@ -201,6 +284,16 @@ class AccountRepository(context: Context) {
                                 ?: "",
                             muted = obj.optBoolean("muted", false),
                             pinned = obj.optBoolean("pinned", false),
+                            // vc30: data lama tanpa sortOrder memakai
+                            // indeks lamanya agar urutan tidak berubah.
+                            sortOrder = if (obj.has("sortOrder")) {
+                                obj.optInt("sortOrder", i).coerceAtLeast(0)
+                            } else {
+                                i
+                            },
+                            category = AccountOrderLogic.normalizeCategory(
+                                obj.optString("category", "")
+                            ),
                             repliesToday = AccountStatsLogic.effectiveRepliesToday(
                                 repliesToday = obj.optInt("repliesToday", 0),
                                 repliesDateKey = obj.optString("repliesDate", ""),
@@ -217,6 +310,10 @@ class AccountRepository(context: Context) {
                                         null
                                     },
                                     weeklyResetText = q.optString("weeklyResetText", ""),
+                                    // Data lama tanpa field ini = 0 (belum terbaca).
+                                    weeklyResetAtEpochMs = QuotaLogic.sanitizeResetEpochMs(
+                                        q.optLong("weeklyResetAtEpochMs", 0L)
+                                    ),
                                     additionalUsedPercent = if (q.has("additionalUsedPercent") && !q.isNull("additionalUsedPercent")) {
                                         q.optInt("additionalUsedPercent")
                                     } else {
@@ -298,14 +395,27 @@ class AccountRepository(context: Context) {
                                 diag.replyBackgroundReloadAtEpochMs,
                             replyWarm = diag.replyWarm,
                             replyReloadDeferReason =
-                                diag.replyReloadDeferReason
+                                diag.replyReloadDeferReason,
+                            quotaCheckedAtEpochMs = diag.quotaCheckedAtEpochMs,
+                            quotaActionHttpStatus = diag.quotaActionHttpStatus,
+                            quotaGetHttpStatus = diag.quotaGetHttpStatus,
+                            quotaPayloadMarkers = diag.quotaPayloadMarkers,
+                            quotaTopKeys = diag.quotaTopKeys,
+                            quotaDomMarkers = diag.quotaDomMarkers,
+                            quotaActionIdFound = diag.quotaActionIdFound,
+                            quotaPanelStage = diag.quotaPanelStage,
+                            quotaPanelStages = diag.quotaPanelStages,
+                            quotaPanelMarkers = diag.quotaPanelMarkers,
+                            quotaPanelTrpcProcedures =
+                                diag.quotaPanelTrpcProcedures
                         )
                         if (clean.checkedAtEpochMs > 0L ||
                             clean.lastErrorAtEpochMs > 0L ||
                             clean.replyCheckedAtEpochMs > 0L ||
                             clean.replyBackgroundReloadAtEpochMs > 0L ||
                             clean.replyWarm != null ||
-                            clean.replyReloadDeferReason.isNotEmpty()
+                            clean.replyReloadDeferReason.isNotEmpty() ||
+                            clean.quotaCheckedAtEpochMs > 0L
                         ) {
                             put(
                                 "opsDiagnostics",
@@ -384,6 +494,60 @@ class AccountRepository(context: Context) {
                                             clean.replyReloadDeferReason
                                         )
                                     }
+                                    if (clean.quotaCheckedAtEpochMs > 0L) {
+                                        put(
+                                            "quotaCheckedAtEpochMs",
+                                            clean.quotaCheckedAtEpochMs
+                                        )
+                                        clean.quotaActionHttpStatus?.let {
+                                            put("quotaActionHttpStatus", it)
+                                        }
+                                        clean.quotaGetHttpStatus?.let {
+                                            put("quotaGetHttpStatus", it)
+                                        }
+                                        put(
+                                            "quotaPayloadMarkers",
+                                            JSONArray(clean.quotaPayloadMarkers)
+                                        )
+                                        put(
+                                            "quotaTopKeys",
+                                            JSONArray(clean.quotaTopKeys)
+                                        )
+                                        put(
+                                            "quotaDomMarkers",
+                                            JSONArray(clean.quotaDomMarkers)
+                                        )
+                                        clean.quotaActionIdFound?.let {
+                                            put("quotaActionIdFound", it)
+                                        }
+                                        if (clean.quotaPanelStage
+                                                .isNotEmpty()
+                                        ) {
+                                            put(
+                                                "quotaPanelStage",
+                                                clean.quotaPanelStage
+                                            )
+                                        }
+                                        put(
+                                            "quotaPanelStages",
+                                            JSONArray(
+                                                clean.quotaPanelStages
+                                            )
+                                        )
+                                        put(
+                                            "quotaPanelMarkers",
+                                            JSONArray(
+                                                clean.quotaPanelMarkers
+                                            )
+                                        )
+                                        put(
+                                            "quotaPanelTrpcProcedures",
+                                            JSONArray(
+                                                clean
+                                                    .quotaPanelTrpcProcedures
+                                            )
+                                        )
+                                    }
                                     if (clean.lastErrorCode.isNotEmpty()) {
                                         put("lastErrorHost", clean.lastErrorHost)
                                         put("lastErrorPath", clean.lastErrorPath)
@@ -413,6 +577,11 @@ class AccountRepository(context: Context) {
                     )
                     put("muted", account.muted)
                     put("pinned", account.pinned)
+                    put("sortOrder", account.sortOrder.coerceAtLeast(0))
+                    put(
+                        "category",
+                        AccountOrderLogic.normalizeCategory(account.category)
+                    )
                     put("repliesToday", account.repliesToday.coerceAtLeast(0))
                     put("repliesDate", account.repliesDate)
                     account.usageQuota?.let { quota ->
@@ -424,6 +593,10 @@ class AccountRepository(context: Context) {
                                     put("weeklyUsedPercent", quota.weeklyUsedPercent)
                                 }
                                 put("weeklyResetText", quota.weeklyResetText)
+                                put(
+                                    "weeklyResetAtEpochMs",
+                                    QuotaLogic.sanitizeResetEpochMs(quota.weeklyResetAtEpochMs)
+                                )
                                 if (quota.additionalUsedPercent != null) {
                                     put("additionalUsedPercent", quota.additionalUsedPercent)
                                 }
@@ -528,5 +701,6 @@ class AccountRepository(context: Context) {
         private const val KEY_ACCOUNTS = "accounts_json"
         private const val KEY_DAILY_OPENS = "daily_opens_json"
         private const val KEY_THEME_MODE = "theme_mode"
+        private const val KEY_CARD_DISPLAY_MODE = "card_display_mode"
     }
 }

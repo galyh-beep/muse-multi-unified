@@ -35,6 +35,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,6 +59,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.museai.container.AccountStatsLogic
 import com.museai.container.OpsDiagnosticsLogic
+import com.museai.container.QuotaLogic
+import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -1290,6 +1294,14 @@ private fun AccountOpsSummaryCard(
 private fun AccountQuotaSummaryCard(
     accounts: List<MuseAccount>
 ) {
+    // Tick menit agar penanda kuota basi muncul saat reset terlewati.
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(60_000L)
+            nowMs = System.currentTimeMillis()
+        }
+    }
     val syncedAccounts = remember(accounts) { accounts.filter { it.usageQuota != null } }
 
     MuseCard(
@@ -1373,19 +1385,32 @@ private fun AccountQuotaSummaryCard(
                                     color = MuseColors.TealInk
                                 )
                             }
-                            val weeklySummary = quota.weeklyUsedPercent?.let { pct ->
-                                val reset = if (quota.weeklyResetText.isNotEmpty()) " (reset ${quota.weeklyResetText})" else ""
-                                "Weekly: $pct% used$reset"
-                            } ?: "Weekly: -"
-                            val extraSummary = buildString {
-                                append("Extra: ")
-                                if (quota.additionalUsedPercent != null) {
-                                    append("${quota.additionalUsedPercent}% used")
-                                } else {
-                                    append("-")
-                                }
-                                if (quota.additionalLeftText.isNotEmpty()) {
-                                    append(" • ${quota.additionalLeftText}")
+                            val quotaStale = QuotaLogic.isStale(
+                                quota.weeklyResetAtEpochMs,
+                                quota.syncedAtEpochMs,
+                                nowMs
+                            )
+                            val weeklySummary = if (quotaStale) {
+                                "Weekly: perlu sync ulang (data lama)"
+                            } else {
+                                quota.weeklyUsedPercent?.let { pct ->
+                                    val reset = if (quota.weeklyResetText.isNotEmpty()) " (reset ${quota.weeklyResetText})" else ""
+                                    "Weekly: $pct% used$reset"
+                                } ?: "Weekly: -"
+                            }
+                            val extraSummary = if (quotaStale) {
+                                "Extra: perlu sync ulang"
+                            } else {
+                                buildString {
+                                    append("Extra: ")
+                                    if (quota.additionalUsedPercent != null) {
+                                        append("${quota.additionalUsedPercent}% used")
+                                    } else {
+                                        append("-")
+                                    }
+                                    if (quota.additionalLeftText.isNotEmpty()) {
+                                        append(" • ${quota.additionalLeftText}")
+                                    }
                                 }
                             }
                             Text(

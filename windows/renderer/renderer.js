@@ -49,6 +49,22 @@ function formatBytes(bytes) {
   return `${v >= 100 ? Math.round(v) : v.toFixed(1)} ${units[i]}`;
 }
 
+/**
+ * Kuota basi: reset mingguan sudah lewat tanpa sync sesudahnya,
+ * waktu sync tidak diketahui, atau sync terakhir >24 jam.
+ * Persen lama tidak ditampilkan sebagai data kini.
+ */
+function quotaIsStale(quota, nowMs) {
+  if (!quota || typeof quota !== 'object') return false;
+  const now = typeof nowMs === 'number' ? nowMs : Date.now();
+  const syncedAt = typeof quota.checkedAt === 'number' ? quota.checkedAt : 0;
+  if (syncedAt <= 0) return true;
+  const resetAt = typeof quota.weeklyResetAtEpochMs === 'number'
+    ? quota.weeklyResetAtEpochMs : 0;
+  if (resetAt > 0 && now >= resetAt && syncedAt < resetAt) return true;
+  return now - syncedAt > 24 * 60 * 60 * 1000;
+}
+
 function quotaBar(label, usedPct, metaText) {
   const block = el('div', 'token-block');
   const row = el('div', 'token-row');
@@ -327,19 +343,25 @@ function render() {
     const quota = stats.quota || null;
     if (quota && (typeof quota.weeklyUsedPercent === 'number' ||
         typeof quota.additionalUsedPercent === 'number')) {
-      const quotaMeta = [
-        quota.weeklyResetText ? `Reset ${quota.weeklyResetText}` : '',
-        quota.checkedAt ? `Dicek ${formatLastOpened(quota.checkedAt)}` : '',
-        quota.source === 'usage-panel' ? 'dari panel Usage' : 'sync otomatis',
-      ].filter(Boolean).join(' • ');
+      const stale = quotaIsStale(quota);
+      const quotaMeta = stale
+        ? 'Perlu sync ulang — data lama, buka akun untuk memperbarui'
+        : [
+          quota.weeklyResetText ? `Reset ${quota.weeklyResetText}` : '',
+          quota.checkedAt ? `Dicek ${formatLastOpened(quota.checkedAt)}` : '',
+          quota.source === 'usage-panel' ? 'dari panel Usage' : 'sync otomatis',
+        ].filter(Boolean).join(' • ');
       card.appendChild(quotaBar(
         `Kuota mingguan${quota.planName ? ` (${quota.planName})` : ''}`,
-        quota.weeklyUsedPercent, quotaMeta));
-      const addMeta = [
-        quota.additionalLeftText || '',
-        quota.additionalPermanent ? 'tidak kedaluwarsa' : '',
-      ].filter(Boolean).join(' • ');
-      card.appendChild(quotaBar('Token tambahan', quota.additionalUsedPercent, addMeta));
+        stale ? null : quota.weeklyUsedPercent, quotaMeta));
+      const addMeta = stale
+        ? 'Perlu sync ulang'
+        : [
+          quota.additionalLeftText || '',
+          quota.additionalPermanent ? 'tidak kedaluwarsa' : '',
+        ].filter(Boolean).join(' • ');
+      card.appendChild(quotaBar(
+        'Token tambahan', stale ? null : quota.additionalUsedPercent, addMeta));
     }
 
     // Bar token terpakai (fallback v1.1.0): fill = persen terpakai,
@@ -504,9 +526,11 @@ function renderMonitor() {
     row.appendChild(el('td', '',
       st.sessionExpired ? 'kedaluwarsa' : [st.vmState, st.vmName].filter(Boolean).join(' • ') || 'belum terbaca'));
     row.appendChild(el('td', '',
-      st.quota && typeof st.quota.weeklyUsedPercent === 'number'
-        ? `sisa ${100 - st.quota.weeklyUsedPercent}%`
-        : 'belum terbaca'));
+      st.quota && quotaIsStale(st.quota)
+        ? 'perlu sync ulang (data lama)'
+        : st.quota && typeof st.quota.weeklyUsedPercent === 'number'
+          ? `sisa ${100 - st.quota.weeklyUsedPercent}%`
+          : 'belum terbaca'));
     table.appendChild(row);
   }
   body.appendChild(table);
@@ -804,5 +828,11 @@ window.museDashboard.onStateChanged(() => {
   if (activeTab === 'monitor' || activeTab === 'sesi') loadMonitor(false);
 });
 window.museDashboard.onTokenToast((msg) => showToast(msg));
+// Tick menit: penanda kuota basi muncul walau dashboard dibiarkan
+// terbuka melewati reset mingguan.
+setInterval(() => {
+  refresh();
+  if (activeTab === 'monitor' || activeTab === 'sesi') loadMonitor(false);
+}, 60 * 1000);
 window.museDashboard.onOpenAddDialog(() => openModal('add'));
 refresh();

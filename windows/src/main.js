@@ -22,6 +22,9 @@ const { syncBadge } = require('./badge');
 const {
   summarizeOps,
   classifyAccount,
+  quotaNeedsSync,
+  quotaSyncFailureReason,
+  QUOTA_REFRESH_INTERVAL_MS,
   museHttpsUpgrade,
   isSafeExternalUrl,
   sanitizeDownloadFilename,
@@ -43,6 +46,23 @@ let latestUpdate = null;
 const pendingTokenCheck = new Set();
 /** Slot yang diminta "Sync kuota" sebelum jendelanya selesai dimuat. */
 const pendingQuotaSync = new Set();
+/** slotId -> timer refresh kuota berkala jendela akun terbuka. */
+const quotaRefreshTimers = new Map();
+
+/**
+ * Sync kuota otomatis satu jendela akun bila datanya perlu sync
+ * (belum pernah / >15 menit / reset mingguan sudah lewat).
+ * Jendela tertutup tidak dibuka paksa; throttle JS halaman tetap
+ * berlaku karena ini jalur non-manual.
+ */
+function syncQuotaIfNeeded(slotId) {
+  const win = accountWins.get(slotId);
+  if (!win || win.isDestroyed()) return;
+  const quota = store.getStats(slotId).quota;
+  if (quotaNeedsSync(quota, Date.now())) {
+    win.webContents.send('quota-sync-auto-requested');
+  }
+}
 /** Cache telemetry Monitor (probe muse.ai + ukuran storage). */
 let lastProbe = null;
 let storageCache = { bytes: null, at: 0 };
@@ -145,6 +165,9 @@ function createDashboardWindow() {
   dashboardWin.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
   dashboardWin.on('focus', () => {
     refreshBadge();
+    // Kembali ke dashboard: tandai basi dihitung ulang renderer,
+    // jendela akun terbuka yang kuotanya perlu sync disync.
+    for (const slotId of accountWins.keys()) syncQuotaIfNeeded(slotId);
     broadcastState();
   });
   dashboardWin.on('closed', () => {
@@ -168,6 +191,7 @@ function openAccount(slotId, opts = {}) {
     // ulang halaman — sesi/chat user tidak diganggu.
     if (opts.usage) existing.webContents.send('token-check-requested');
     if (opts.quota) existing.webContents.send('quota-sync-requested');
+    else syncQuotaIfNeeded(slotId);
     return existing;
   }
   if (opts.usage) pendingTokenCheck.add(slotId);
@@ -262,9 +286,24 @@ function openAccount(slotId, opts = {}) {
     // Akun dibuka = tandai sudah dibaca + catat waktu dibuka (Android: onResume).
     store.markOpened(slotId);
     refreshBadge();
+    // Fokus kembali: sync kuota bila basi / reset sudah lewat.
+    syncQuotaIfNeeded(slotId);
     broadcastState();
   });
+  // Timer main process (timer halaman bisa ditahan saat jendela
+  // diminimalkan): cek tiap 15 menit selama jendela terbuka.
+  const quotaTimer = setInterval(() => {
+    if (win.isDestroyed()) {
+      clearInterval(quotaTimer);
+      quotaRefreshTimers.delete(slotId);
+      return;
+    }
+    syncQuotaIfNeeded(slotId);
+  }, QUOTA_REFRESH_INTERVAL_MS);
+  quotaRefreshTimers.set(slotId, quotaTimer);
   win.on('closed', () => {
+    clearInterval(quotaTimer);
+    quotaRefreshTimers.delete(slotId);
     accountWins.delete(slotId);
     refreshBadge();
     broadcastState();
@@ -288,6 +327,11 @@ function uniqueDownloadPath(filename) {
 }
 
 async function deleteAccount(slotId) {
+  const quotaTimer = quotaRefreshTimers.get(slotId);
+  if (quotaTimer) {
+    clearInterval(quotaTimer);
+    quotaRefreshTimers.delete(slotId);
+  }
   const win = accountWins.get(slotId);
   if (win && !win.isDestroyed()) {
     accountWins.delete(slotId);
@@ -449,6 +493,8 @@ async function exportBackup() {
       emailSource: stats.emailSource || '',
       muted: !!stats.muted,
       pinned: !!stats.pinned,
+      sortOrder: stats.sortOrder,
+      category: stats.category || '', 
       // Warna efektif yang tampil di kartu (default slot bila
       // user belum pernah memilih warna sendiri).
       colorIndex:
@@ -526,6 +572,8 @@ async function restoreBackup() {
     if (entry.email) store.setEmail(slotId, entry.email, entry.emailSource);
     store.setMuted(slotId, entry.muted);
     store.setPinned(slotId, entry.pinned);
+    store.setSortOrder(slotId, entry.sortOrder);
+    store.setCategory(slotId, entry.category);
     if (entry.colorIndex != null) store.setColorIndex(slotId, entry.colorIndex);
     added += 1;
   }
@@ -656,13 +704,14 @@ function registerIpc() {
     }
     broadcastState();
   });
-  ipcMain.on('ops-quota-failed', (event) => {
+  ipcMain.on('ops-quota-failed', (event, code) => {
     const slotId = senderSlotId(event);
     if (!slotId) return;
     if (dashboardWin && !dashboardWin.isDestroyed()) {
       dashboardWin.webContents.send(
         'token-toast',
-        `Kuota ${accountName(slotId)} belum terbaca — pastikan sudah login, atau pakai Cek token`,
+        `Sync kuota ${accountName(slotId)} gagal: ` +
+          quotaSyncFailureReason(String(code || '')),
       );
     }
   });

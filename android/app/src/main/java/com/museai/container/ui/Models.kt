@@ -18,7 +18,14 @@ enum class AccountFilter(val label: String) {
 enum class ThemeMode(val label: String) {
     SYSTEM("Sesuai perangkat"),
     LIGHT("Terang"),
-    DARK("Gelap")
+    DARK("Gelap"),
+    GLASS("Kaca")
+}
+
+/** Tampilan card akun di dashboard (v2.5.0 vc30). */
+enum class CardDisplayMode(val label: String) {
+    FULL("Lengkap"),
+    MINIMAL("Minimalis")
 }
 
 enum class HomeTab(val label: String) {
@@ -50,6 +57,8 @@ data class MuseUsageQuota(
     val planName: String = "",
     val weeklyUsedPercent: Int? = null,
     val weeklyResetText: String = "",
+    /** Epoch ms reset mingguan dari usage.resetsAt; 0 = belum terbaca. */
+    val weeklyResetAtEpochMs: Long = 0L,
     val additionalUsedPercent: Int? = null,
     val additionalLeftText: String = "",
     val additionalPermanent: Boolean = false,
@@ -105,7 +114,27 @@ data class OpsDiagnostics(
      * evicted/draft/upload/generating/not_due/reloaded/foreground/
      * route/loading/closed, atau kosong bila belum diketahui.
      */
-    val replyReloadDeferReason: String = ""
+    val replyReloadDeferReason: String = "",
+    /** Diagnostik sync kuota gagal: hanya status/keberadaan field. */
+    val quotaCheckedAtEpochMs: Long = 0L,
+    val quotaActionHttpStatus: Int? = null,
+    val quotaGetHttpStatus: Int? = null,
+    /** Nama field kuota yang ada di payload (tanpa nilai). */
+    val quotaPayloadMarkers: List<String> = emptyList(),
+    /** Nama key tingkat atas payload kuota (tanpa nilai). */
+    val quotaTopKeys: List<String> = emptyList(),
+    /** Penanda DOM kandidat kuota tersanitasi. */
+    val quotaDomMarkers: List<String> = emptyList(),
+    /** Action-id subscription ketemu di chunk (tanpa nilainya). */
+    val quotaActionIdFound: Boolean? = null,
+    /** Tahap jalur panel Penggunaan yang tercapai (allowlist). */
+    val quotaPanelStage: String = "",
+    /** Urutan tahap panel yang tercapai (allowlist). */
+    val quotaPanelStages: List<String> = emptyList(),
+    /** Penanda DOM panel penggunaan/pengaturan tersanitasi. */
+    val quotaPanelMarkers: List<String> = emptyList(),
+    /** Nama prosedur tRPC yang muncul selama panel dibuka. */
+    val quotaPanelTrpcProcedures: List<String> = emptyList()
 )
 
 @Immutable
@@ -146,7 +175,14 @@ data class MuseAccount(
     /** Tanggal hitungan repliesToday, format yyyy-MM-dd. */
     val repliesDate: String = "",
     /** v2.1.0 — kartu ter-pin tampil paling atas di halaman Akun. */
-    val pinned: Boolean = false
+    val pinned: Boolean = false,
+    /**
+     * v2.5.0 vc30 — urutan manual di dalam kelompok pin/non-pin.
+     * Data lama tanpa field dimuat dengan indeks lamanya.
+     */
+    val sortOrder: Int = 0,
+    /** v2.5.0 vc30 — kategori bebas; kosong = Tanpa kategori. */
+    val category: String = ""
 ) {
     val accentColor: Color
         get() = AccentPreset.fromId(accentId).color

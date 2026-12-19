@@ -15,8 +15,12 @@ import com.museai.container.ui.MuseAccount
  *     app/src/main/java/com/museai/container/DownloadLogic.kt \
  *     app/src/main/java/com/museai/container/UpdateLogic.kt \
  *     app/src/main/java/com/museai/container/BackupLogic.kt \
+ *     app/src/main/java/com/museai/container/AccountOrderLogic.kt \
  *     app/src/main/java/com/museai/container/OpsDiagnosticsLogic.kt \
  *     app/src/main/java/com/museai/container/WarmWebViewLogic.kt \
+ *     app/src/main/java/com/museai/container/BroadcastLogic.kt \
+     app/src/main/java/com/museai/container/QuotaLogic.kt \
+ *     app/src/main/java/com/museai/container/MicPermissionLogic.kt \
  *     app/src/main/java/com/museai/container/ui/Models.kt \
  *     app/src/test/java/com/museai/container/PureLogicChecks.kt \
  *     -include-runtime -d /tmp/pure-logic-checks.jar
@@ -367,15 +371,15 @@ fun main() {
     check(OpsDiagnosticsLogic.sanitizeErrorHost("192.168.1.10") == "")
     check(OpsDiagnosticsLogic.sanitizeErrorPath("/") == "/")
 
-    // --- Pemilih akun tab bar (pinned, terakhir dibuka, cari) ---
+    // --- Pemilih akun tab bar (pinned, urutan manual, cari) ---
     val pickerAccounts = listOf(
         MuseAccount(
             id = "a", label = "Alpha", email = "alpha@contoh.id",
-            lastOpenedEpochMs = 100L
+            lastOpenedEpochMs = 100L, sortOrder = 1, category = "Cadangan"
         ),
         MuseAccount(
             id = "b", label = "Beta", detectedName = "Boo",
-            lastOpenedEpochMs = 300L
+            lastOpenedEpochMs = 300L, sortOrder = 0
         ),
         MuseAccount(
             id = "c", label = "Gamma", pinned = true,
@@ -397,6 +401,10 @@ fun main() {
     check(
         AccountStatsLogic.filterAccountsForPicker(pickerAccounts, "zzz")
             .isEmpty()
+    )
+    check(
+        AccountStatsLogic.filterAccountsForPicker(pickerAccounts, "cadangan")
+            .map { it.id } == listOf("a")
     )
 
     // --- Unduhan blob/data ---
@@ -511,6 +519,622 @@ fun main() {
         WarmWebViewLogic.chooseEvictionVictim(
             emptyList(), exceptId = "x", foregroundId = null
         ) == null
+    )
+
+    // --- Broadcast (v2.5.0) ---
+    check(!BroadcastLogic.isMessageValid(""))
+    check(!BroadcastLogic.isMessageValid("   "))
+    check(BroadcastLogic.isMessageValid("halo"))
+    check(!BroadcastLogic.canBroadcast("halo", emptyList()))
+    check(!BroadcastLogic.canBroadcast("", listOf("a")))
+    check(BroadcastLogic.canBroadcast("halo", listOf("a", "b")))
+    val broadcastResults = listOf(
+        BroadcastLogic.resultFromCode("a", "sent"),
+        BroadcastLogic.resultFromCode("b", "skipped_draft"),
+        BroadcastLogic.resultFromCode("c", "skipped_not_warm"),
+        BroadcastLogic.resultFromCode("d", "failed_no_send_button"),
+        BroadcastLogic.resultFromCode("e", "kode-aneh"),
+        BroadcastLogic.resultFromCode("f", null)
+    )
+    val broadcastSummary = BroadcastLogic.summarize(broadcastResults)
+    check(broadcastSummary.sent == 1)
+    check(broadcastSummary.skipped == 2)
+    check(broadcastSummary.failed == 3)
+    check(broadcastSummary.total == 6)
+    check(
+        BroadcastLogic.progressText(broadcastResults, 6) ==
+            "terkirim 1 dari 6"
+    )
+    check(
+        BroadcastLogic.statusLabel(broadcastResults[0]) == "Terkirim"
+    )
+    check(
+        BroadcastLogic.statusLabel(broadcastResults[1])
+            .startsWith("Dilewati")
+    )
+    check(
+        BroadcastLogic.statusLabel(broadcastResults[3])
+            .startsWith("Gagal")
+    )
+
+    // Timeout keras + label proses Broadcast (perbaikan freeze).
+    check(BroadcastLogic.PER_ACCOUNT_TIMEOUT_MS > 0L)
+    check(
+        BroadcastLogic.JS_RESULT_TIMEOUT_MS <
+            BroadcastLogic.PER_ACCOUNT_TIMEOUT_MS
+    )
+    check(
+        BroadcastLogic.COLD_ACCOUNT_TIMEOUT_MS <
+            BroadcastLogic.PER_ACCOUNT_TIMEOUT_MS
+    )
+    check(
+        BroadcastLogic.stageLabel(
+            BroadcastLogic.Stage.OPENING, "Boo"
+        ) == "Membuka Boo…"
+    )
+    check(
+        BroadcastLogic.stageLabel(
+            BroadcastLogic.Stage.LOADING, "Boo"
+        ) == "Memuat Boo…"
+    )
+    check(
+        BroadcastLogic.stageLabel(
+            BroadcastLogic.Stage.SENDING, ""
+        ) == "Mengirim ke akun…"
+    )
+    check(
+        BroadcastLogic.resultFromCode("a", "failed_load").reason ==
+            "halaman gagal dimuat"
+    )
+    check(
+        BroadcastLogic.resultFromCode("a", "failed_timeout_load").reason ==
+            "waktu habis saat memuat"
+    )
+    check(
+        BroadcastLogic.resultFromCode("a", "failed_timeout_send").reason ==
+            "waktu habis saat mengirim"
+    )
+    check(
+        BroadcastLogic.timeoutResult("a").status ==
+            BroadcastLogic.Status.FAILED
+    )
+    check(
+        BroadcastLogic.timeoutResult("a").reason == "waktu habis"
+    )
+    check(
+        BroadcastLogic.cancelledResult("a").status ==
+            BroadcastLogic.Status.SKIPPED
+    )
+    check(
+        BroadcastLogic.processingLabel("Boo") == "Mengirim ke Boo…"
+    )
+    check(
+        BroadcastLogic.processingLabel("") == "Mengirim ke akun…"
+    )
+    check(
+        BroadcastLogic.processedText(broadcastResults, 6) ==
+            "selesai 6 dari 6 • terkirim 1"
+    )
+    check(
+        BroadcastLogic.resultFromCode("a", "cancelled").reason ==
+            "dibatalkan"
+    )
+
+    // Urutan warm-dulu (vc31): stabil, urutan manual/pin di
+    // dalam tiap kelompok dipertahankan.
+    check(
+        BroadcastLogic.orderTargets(
+            listOf("cold1", "warm1", "cold2", "warm2"),
+            setOf("warm1", "warm2")
+        ) == listOf("warm1", "warm2", "cold1", "cold2")
+    )
+    check(
+        BroadcastLogic.orderTargets(
+            listOf("a", "b"), emptySet()
+        ) == listOf("a", "b")
+    )
+    check(
+        BroadcastLogic.orderTargets(
+            listOf("a", "b"), setOf("a", "b")
+        ) == listOf("a", "b")
+    )
+    check(BroadcastLogic.phaseLabel(true) == "Tahap warm")
+    check(
+        BroadcastLogic.phaseLabel(false)
+            .startsWith("Tahap cold")
+    )
+
+    // Kirim ulang (vc31): hanya gagal/dilewati (termasuk draft),
+    // akun terkirim tidak pernah masuk daftar.
+    check(!BroadcastLogic.canRetry(broadcastResults[0]))
+    check(BroadcastLogic.canRetry(broadcastResults[1]))
+    check(BroadcastLogic.canRetry(broadcastResults[3]))
+    check(
+        BroadcastLogic.retryableIds(broadcastResults) ==
+            listOf("b", "c", "d", "e", "f")
+    )
+    check(
+        BroadcastLogic.retryableIds(
+            listOf(BroadcastLogic.resultFromCode("x", "sent"))
+        ).isEmpty()
+    )
+    // Hasil kirim ulang memperbarui baris di tempat.
+    val mergedRetry = BroadcastLogic.mergeRetryResult(
+        broadcastResults,
+        BroadcastLogic.resultFromCode("d", "sent")
+    )
+    check(mergedRetry.size == broadcastResults.size)
+    check(mergedRetry[3].accountId == "d")
+    check(mergedRetry[3].status == BroadcastLogic.Status.SENT)
+    check(
+        BroadcastLogic.retryableIds(mergedRetry) ==
+            listOf("b", "c", "e", "f")
+    )
+    check(
+        BroadcastLogic.mergeRetryResult(
+            broadcastResults,
+            BroadcastLogic.resultFromCode("z", "sent")
+        ).size == broadcastResults.size + 1
+    )
+    check(
+        BroadcastLogic.runProgressText(1, 2, mergedRetry) ==
+            "selesai 1 dari 2 • terkirim 2"
+    )
+
+    // Verifikasi bukti positif: tanpa bukti = gagal spesifik,
+    // bukan terkirim. Jendela verifikasi ~8 dtk.
+    check(
+        BroadcastLogic.resultFromCode("a", "failed_not_verified")
+            .status == BroadcastLogic.Status.FAILED
+    )
+    check(
+        BroadcastLogic.resultFromCode("a", "failed_not_verified")
+            .reason == "tidak terverifikasi terkirim"
+    )
+    check(BroadcastLogic.VERIFY_WINDOW_MS == 8_000L)
+    check(
+        BroadcastLogic.stageLabel(
+            BroadcastLogic.Stage.VERIFYING, "Boo"
+        ) == "Memverifikasi ke Boo…"
+    )
+
+    // --- Kesegaran kuota / reset mingguan (v2.5.0) ---
+    val quotaNow = 1_800_000_000_000L
+    val quotaReset = quotaNow + 3L * 24 * 60 * 60 * 1000
+    check(QuotaLogic.sanitizeResetEpochMs(quotaReset) == quotaReset)
+    check(QuotaLogic.sanitizeResetEpochMs(0L) == 0L)
+    check(QuotaLogic.sanitizeResetEpochMs(-5L) == 0L)
+    check(QuotaLogic.sanitizeResetEpochMs(123L) == 0L)
+    // Baru sync, reset belum lewat: segar, tidak perlu sync.
+    check(!QuotaLogic.isStale(quotaReset, quotaNow - 60_000L, quotaNow))
+    check(!QuotaLogic.needsSync(quotaReset, quotaNow - 60_000L, quotaNow))
+    // Data >15 menit: perlu sync berkala, belum basi.
+    check(QuotaLogic.needsSync(quotaReset, quotaNow - QuotaLogic.REFRESH_INTERVAL_MS, quotaNow))
+    check(!QuotaLogic.isStale(quotaReset, quotaNow - QuotaLogic.REFRESH_INTERVAL_MS, quotaNow))
+    // Reset terlewati tanpa sync sesudahnya: basi + perlu sync,
+    // walau sync terakhir baru 1 menit sebelum reset.
+    check(QuotaLogic.isStale(quotaNow - 60_000L, quotaNow - 120_000L, quotaNow))
+    check(QuotaLogic.needsSync(quotaNow - 60_000L, quotaNow - 120_000L, quotaNow))
+    // Sync sesudah reset: segar lagi.
+    check(!QuotaLogic.isStale(quotaNow - 60_000L, quotaNow - 30_000L, quotaNow))
+    // Sync sangat lama / tidak diketahui: basi.
+    check(QuotaLogic.isStale(0L, quotaNow - QuotaLogic.STALE_SYNC_AGE_MS - 1L, quotaNow))
+    check(QuotaLogic.isStale(quotaReset, 0L, quotaNow))
+    check(QuotaLogic.needsSync(quotaReset, 0L, quotaNow))
+    // Tanpa epoch reset (data lama): basi hanya dari umur sync.
+    check(!QuotaLogic.isStale(0L, quotaNow - 60_000L, quotaNow))
+
+    // --- Diagnostik sync kuota gagal (tersanitasi) ---
+    val quotaDiag = OpsDiagnosticsLogic.sanitize(
+        checkedAtEpochMs = quotaNow,
+        sessionHttpStatus = null,
+        sessionTopKeys = emptyList(),
+        candidateMarkers = emptyList(),
+        legacyPanelPresent = false,
+        quotaCheckedAtEpochMs = quotaNow,
+        quotaActionHttpStatus = 200,
+        quotaGetHttpStatus = 404,
+        quotaPayloadMarkers = listOf(
+            "subscription", "percentUsed", "rahasia", "seseorang@contoh.id"
+        ),
+        quotaTopKeys = listOf("result", "data", "seseorang@contoh.id"),
+        quotaDomMarkers = listOf(
+            "usage-panel", "quota-token", "nama orang bebas",
+            "token-1234567890"
+        )
+    )
+    check(quotaDiag.quotaActionHttpStatus == 200)
+    check(quotaDiag.quotaGetHttpStatus == 404)
+    check(
+        quotaDiag.quotaPayloadMarkers ==
+            listOf("subscription", "percentUsed")
+    )
+    check(quotaDiag.quotaTopKeys == listOf("result", "data"))
+    check(
+        quotaDiag.quotaDomMarkers ==
+            listOf("usage-panel", "quota-token")
+    )
+    val quotaDiagText =
+        OpsDiagnosticsLogic.formatForCopy(quotaDiag, "14 Des 2026 19:36")
+    check(quotaDiagText.contains("HTTP Server Action kuota: 200"))
+    check(quotaDiagText.contains("Field kuota ada di payload: subscription"))
+    check(!quotaDiagText.contains("@contoh"))
+    check(
+        OpsDiagnosticsLogic.sanitize(
+            checkedAtEpochMs = quotaNow,
+            sessionHttpStatus = null,
+            sessionTopKeys = emptyList(),
+            candidateMarkers = emptyList(),
+            legacyPanelPresent = false,
+            quotaActionHttpStatus = 999
+        ).quotaActionHttpStatus == null
+    )
+
+    // --- Sync manual tombol kartu akun ---
+    check(QuotaLogic.MANUAL_WARM_TIMEOUT_MS == 45_000L)
+    check(QuotaLogic.MANUAL_COLD_TIMEOUT_MS == 75_000L)
+    check(
+        QuotaLogic.manualSyncFailureReason("already_syncing")
+            .contains("sedang berjalan")
+    )
+    check(
+        QuotaLogic.manualSyncFailureReason("failed_timeout_load")
+            .contains("memuat")
+    )
+    check(
+        QuotaLogic.manualSyncFailureReason("failed_timeout_sync")
+            .contains("menyync")
+    )
+    check(
+        QuotaLogic.manualSyncFailureReason("failed_sync")
+            .contains("tidak terbaca")
+    )
+    check(
+        QuotaLogic.manualSyncFailureReason("failed_panel_settings")
+            .contains("Pengaturan")
+    )
+    check(
+        QuotaLogic.manualSyncFailureReason("failed_panel_usage")
+            .contains("Penggunaan")
+    )
+    check(
+        QuotaLogic.manualSyncFailureReason("failed_panel_text")
+            .contains("teks kuota")
+    )
+    check(
+        QuotaLogic.manualSyncFailureReason("failed_panel_draft")
+            .contains("draft")
+    )
+    // Allowlist label panel Pengaturan -> Penggunaan (ID + EN);
+    // label berbahaya tidak pernah lolos.
+    check(QuotaLogic.isSettingsPanelLabel("Pengaturan"))
+    check(QuotaLogic.isSettingsPanelLabel("Settings"))
+    check(QuotaLogic.isSettingsPanelLabel("Pengaturan akun"))
+    check(QuotaLogic.isSettingsPanelLabel("Pengaturan & privasi"))
+    check(QuotaLogic.isSettingsPanelLabel("Settings & privacy"))
+    check(QuotaLogic.isSettingsPanelLabel("Akun & pengaturan"))
+    check(QuotaLogic.isSettingsPanelLabel("Account & settings"))
+    check(!QuotaLogic.isProfilePanelLabel("Akun & pengaturan"))
+    check(!QuotaLogic.isSettingsPanelLabel("Hapus akun & pengaturan"))
+    check(!QuotaLogic.isSettingsPanelLabel("Penggunaan"))
+    check(QuotaLogic.isUsagePanelLabel("Penggunaan"))
+    check(QuotaLogic.isUsagePanelLabel("Usage"))
+    check(QuotaLogic.isUsagePanelLabel("Langganan"))
+    check(QuotaLogic.isUsagePanelLabel("Subscription"))
+    check(!QuotaLogic.isUsagePanelLabel("Pengaturan"))
+    check(QuotaLogic.isProfilePanelLabel("Profil"))
+    check(QuotaLogic.isProfilePanelLabel("Account menu"))
+    check(!QuotaLogic.isProfilePanelLabel("Pengaturan"))
+    check(!QuotaLogic.isSettingsPanelLabel("Keluar dari Pengaturan"))
+    check(!QuotaLogic.isUsagePanelLabel("Hapus langganan"))
+    check(!QuotaLogic.isProfilePanelLabel("Logout"))
+    check(QuotaLogic.isDangerousPanelLabel("Reset kata sandi"))
+    check(!QuotaLogic.isUsagePanelLabel(""))
+    check(!QuotaLogic.isSettingsPanelLabel(null))
+    // Panel Pengaturan vc25 tanpa item Penggunaan: Umum/General
+    // allowlist, Logout tetap berbahaya/tidak pernah diklik.
+    check(QuotaLogic.isGeneralPanelLabel("Umum"))
+    check(QuotaLogic.isGeneralPanelLabel("General"))
+    check(!QuotaLogic.isGeneralPanelLabel("Logout"))
+    check(!QuotaLogic.isProfilePanelLabel("Umum"))
+    check(
+        OpsDiagnosticsLogic.sanitizeQuotaPanelStage(
+            "general_opened"
+        ) == "general_opened"
+    )
+    // Simulasi vc26 dock -> settings -> parse: sesudah
+    // Pengaturan terbuka hanya usage yang boleh diklik, dock/
+    // profil tidak pernah lagi (bukti vc25 dock kedua menutup
+    // panel dan menimpa keberhasilan).
+    check(
+        QuotaLogic.panelTriggerKinds(settingsOpened = false) ==
+            listOf("usage", "settings", "profile")
+    )
+    check(
+        QuotaLogic.panelTriggerKinds(settingsOpened = true) ==
+            listOf("usage", "general")
+    )
+    check(
+        "profile" !in QuotaLogic.panelTriggerKinds(
+            settingsOpened = true
+        )
+    )
+    // Rekonsiliasi sukses: callback selama attempt / waktu
+    // sync maju dari baseline = sukses walau panel gagal.
+    check(
+        QuotaLogic.manualSyncSucceeded(
+            baselineSyncedAtEpochMs = 1000L,
+            latestCapturedAtEpochMs = 2000L,
+            capturedDuringAttempt = false
+        )
+    )
+    check(
+        QuotaLogic.manualSyncSucceeded(
+            baselineSyncedAtEpochMs = 1000L,
+            latestCapturedAtEpochMs = 1000L,
+            capturedDuringAttempt = true
+        )
+    )
+    check(
+        !QuotaLogic.manualSyncSucceeded(
+            baselineSyncedAtEpochMs = 1000L,
+            latestCapturedAtEpochMs = 1000L,
+            capturedDuringAttempt = false
+        )
+    )
+    check(
+        !QuotaLogic.manualSyncSucceeded(
+            baselineSyncedAtEpochMs = 0L,
+            latestCapturedAtEpochMs = 0L,
+            capturedDuringAttempt = false
+        )
+    )
+    // Tahap panel diagnostik: allowlist saja.
+    check(
+        OpsDiagnosticsLogic.sanitizeQuotaPanelStage("usage_opened") ==
+            "usage_opened"
+    )
+    check(
+        OpsDiagnosticsLogic.sanitizeQuotaPanelStage("dock_opened") ==
+            "dock_opened"
+    )
+    check(
+        OpsDiagnosticsLogic.sanitizeQuotaPanelStage("tahap_asing") == ""
+    )
+    // Alur dua klik dock -> Pengaturan -> Penggunaan: urutan
+    // tahap dipertahankan, asing dibuang, duplikat berurutan
+    // diringkas.
+    check(
+        OpsDiagnosticsLogic.sanitizeQuotaPanelStages(
+            listOf(
+                "dock_opened", "dock_opened", "settings_opened",
+                "tahap_asing", "usage_opened", "parsed"
+            )
+        ) == listOf(
+            "dock_opened", "settings_opened", "usage_opened", "parsed"
+        )
+    )
+    check(OpsDiagnosticsLogic.sanitizeQuotaPanelStage(null) == "")
+    // vc28 penutupan panel terverifikasi: tahap panel_closed /
+    // panel_close_failed lolos allowlist dan urutan lengkap
+    // dock -> settings -> general -> parsed -> panel_closed utuh.
+    check(
+        OpsDiagnosticsLogic.sanitizeQuotaPanelStages(
+            listOf(
+                "dock_opened", "settings_opened", "general_opened",
+                "parsed", "panel_closed"
+            )
+        ) == listOf(
+            "dock_opened", "settings_opened", "general_opened",
+            "parsed", "panel_closed"
+        )
+    )
+    check(
+        OpsDiagnosticsLogic.sanitizeQuotaPanelStage(
+            "panel_close_failed"
+        ) == "panel_close_failed"
+    )
+    // vc29 simulasi tutup dari subhalaman Umum: panah kembali
+    // Umum -> daftar Pengaturan -> tertutup, tahap akhir
+    // panel_closed sesudah general_opened/parsed.
+    check(
+        OpsDiagnosticsLogic.sanitizeQuotaPanelStages(
+            listOf(
+                "dock_opened", "settings_opened", "general_opened",
+                "parsed", "panel_closed"
+            )
+        ).last() == "panel_closed"
+    )
+    val panelDiag = OpsDiagnosticsLogic.sanitize(
+        checkedAtEpochMs = quotaNow,
+        sessionHttpStatus = null,
+        sessionTopKeys = emptyList(),
+        candidateMarkers = emptyList(),
+        legacyPanelPresent = false,
+        quotaCheckedAtEpochMs = quotaNow,
+        quotaActionHttpStatus = 409,
+        quotaActionIdFound = false,
+        quotaPanelStage = "usage_item_not_found",
+        quotaPanelStages = listOf(
+            "dock_opened", "settings_opened", "usage_item_not_found"
+        ),
+        quotaPanelMarkers = listOf(
+            "hatch-dock-more", "settings-panel", "nama bebas",
+            "seseorang@contoh.id", "dock-nav-menu", "account-menu",
+            "Menu akun", "teks bebas tanpa kata kunci"
+        ),
+        quotaPanelTrpcProcedures = listOf(
+            "subscription.getUsage", "links.getLinkShimInfo",
+            "bukan prosedur!"
+        )
+    )
+    check(panelDiag.quotaActionIdFound == false)
+    check(panelDiag.quotaPanelStage == "usage_item_not_found")
+    check(
+        panelDiag.quotaPanelMarkers == listOf(
+            "hatch-dock-more", "settings-panel", "dock-nav-menu",
+            "account-menu", "Menu akun"
+        )
+    )
+    check(
+        panelDiag.quotaPanelTrpcProcedures ==
+            listOf("subscription.getUsage", "links.getLinkShimInfo")
+    )
+    val panelDiagText =
+        OpsDiagnosticsLogic.formatForCopy(panelDiag, "15 Des 2026 04:28")
+    check(panelDiagText.contains("Action-id subscription ketemu: tidak"))
+    check(
+        panelDiagText.contains(
+            "Tahap panel Penggunaan kuota: dock_opened -> " +
+                "settings_opened -> usage_item_not_found"
+        )
+    )
+    check(!panelDiagText.contains("@contoh"))
+    // Izin mic: hanya muse.ai + runtime; kamera tidak pernah.
+    check(MicPermissionLogic.isMuseOrigin("muse.ai"))
+    check(MicPermissionLogic.isMuseOrigin("app.muse.ai"))
+    check(!MicPermissionLogic.isMuseOrigin("muse.ai.evil.example"))
+    check(!MicPermissionLogic.isMuseOrigin("example.com"))
+    check(!MicPermissionLogic.isMuseOrigin(null))
+    check(
+        MicPermissionLogic.decide(
+            "muse.ai",
+            listOf(MicPermissionLogic.RESOURCE_AUDIO_CAPTURE),
+            runtimeAudioGranted = false
+        ) == MicPermissionLogic.Decision.REQUEST_RUNTIME
+    )
+    check(
+        MicPermissionLogic.decide(
+            "muse.ai",
+            listOf(MicPermissionLogic.RESOURCE_AUDIO_CAPTURE),
+            runtimeAudioGranted = true
+        ) == MicPermissionLogic.Decision.GRANT
+    )
+    check(
+        MicPermissionLogic.decide(
+            "example.com",
+            listOf(MicPermissionLogic.RESOURCE_AUDIO_CAPTURE),
+            runtimeAudioGranted = true
+        ) == MicPermissionLogic.Decision.DENY
+    )
+    check(
+        MicPermissionLogic.decide(
+            "muse.ai",
+            listOf(MicPermissionLogic.RESOURCE_VIDEO_CAPTURE),
+            runtimeAudioGranted = true
+        ) == MicPermissionLogic.Decision.DENY
+    )
+    check(
+        MicPermissionLogic.grantableResources(
+            "muse.ai",
+            listOf(
+                MicPermissionLogic.RESOURCE_AUDIO_CAPTURE,
+                MicPermissionLogic.RESOURCE_VIDEO_CAPTURE,
+                MicPermissionLogic.RESOURCE_PROTECTED_MEDIA_ID
+            ),
+            runtimeAudioGranted = true
+        ) == listOf(
+            MicPermissionLogic.RESOURCE_AUDIO_CAPTURE,
+            MicPermissionLogic.RESOURCE_PROTECTED_MEDIA_ID
+        )
+    )
+    check(
+        MicPermissionLogic.grantableResources(
+            "muse.ai",
+            listOf(MicPermissionLogic.RESOURCE_AUDIO_CAPTURE),
+            runtimeAudioGranted = false
+        ).isEmpty()
+    )
+    check(
+        QuotaLogic.manualSyncFailureReason("kode_asing") ==
+            "sync kuota gagal"
+    )
+    check(
+        QuotaLogic.manualSyncFailureReason(null) ==
+            "sync kuota gagal"
+    )
+
+    // --- Urutan manual + kategori (vc30) ---
+    fun orderAccount(
+        id: String,
+        pinned: Boolean = false,
+        sortOrder: Int = 0,
+        category: String = ""
+    ) = MuseAccount(
+        id = id, label = id, pinned = pinned,
+        sortOrder = sortOrder, category = category
+    )
+    // Pin kelompok teratas, sortOrder di dalam kelompok, stabil
+    // untuk sortOrder sama (urutan masukan dipertahankan).
+    val orderInput = listOf(
+        orderAccount("a", sortOrder = 1, category = "Inti"),
+        orderAccount("b", pinned = true, sortOrder = 5),
+        orderAccount("c", sortOrder = 0, category = "cadangan"),
+        orderAccount("d", pinned = true, sortOrder = 5, category = "Inti"),
+        orderAccount("e", sortOrder = 1)
+    )
+    check(
+        AccountOrderLogic.ordered(orderInput).map { it.id } ==
+            listOf("b", "d", "c", "a", "e")
+    )
+    // Drag tukar tetangga dalam kelompok; tidak menyeberang pin.
+    val swapped = AccountOrderLogic.swapWithNeighbor(orderInput, "c", 1)
+    check(swapped.map { it.id } == listOf("b", "d", "a", "c", "e"))
+    check(swapped.filter { !it.pinned }.map { it.sortOrder } == listOf(0, 1, 2))
+    check(
+        AccountOrderLogic.swapWithNeighbor(orderInput, "c", -1)
+            .map { it.id } == listOf("b", "d", "c", "a", "e")
+    )
+    check(
+        AccountOrderLogic.swapWithNeighbor(orderInput, "b", -1)
+            .map { it.id } == listOf("b", "d", "c", "a", "e")
+    )
+    // Terapkan urutan drag (id) + akun tak disebut tetap di belakang.
+    val applied = AccountOrderLogic.applyOrder(
+        orderInput, listOf("e", "b", "a", "id-asing")
+    )
+    check(applied.map { it.id } == listOf("b", "d", "e", "a", "c"))
+    check(AccountOrderLogic.nextSortOrder(orderInput, pinned = false) == 2)
+    check(AccountOrderLogic.nextSortOrder(emptyList(), pinned = true) == 0)
+    // Kategori: normalisasi, daftar unik case-insensitive, filter.
+    check(AccountOrderLogic.normalizeCategory("  Inti   Tim ") == "Inti Tim")
+    check(AccountOrderLogic.normalizeCategory(null) == "")
+    check(
+        AccountOrderLogic.categories(orderInput) ==
+            listOf("cadangan", "Inti")
+    )
+    check(AccountOrderLogic.matchesCategory(orderInput[0], null))
+    check(AccountOrderLogic.matchesCategory(orderInput[0], "inti"))
+    check(!AccountOrderLogic.matchesCategory(orderInput[0], ""))
+    check(AccountOrderLogic.matchesCategory(orderInput[1], ""))
+    check(!AccountOrderLogic.matchesCategory(orderInput[1], "Inti"))
+
+    // --- Backup sortOrder+category round-trip + file lama ---
+    val orderBackupJson = BackupLogic.serialize(
+        accounts = listOf(
+            BackupLogic.BackupAccount(
+                label = "Satu", pinned = true,
+                sortOrder = 3, category = " Inti "
+            ),
+            BackupLogic.BackupAccount(label = "Dua", sortOrder = 0)
+        ),
+        exportedAtIso8601 = "2026-12-19T14:17:00.000Z"
+    )
+    val parsedOrderBackup = BackupLogic.parse(orderBackupJson)
+    check(parsedOrderBackup != null && parsedOrderBackup.size == 2)
+    check(parsedOrderBackup!![0].sortOrder == 3)
+    check(parsedOrderBackup[0].category == "Inti")
+    check(parsedOrderBackup[1].sortOrder == 0)
+    check(parsedOrderBackup[1].category == "")
+    val legacyBackup = BackupLogic.parse(
+        "{\"app\":\"muse-multi-unified\",\"backupVersion\":1," +
+            "\"accounts\":[{\"label\":\"Lama\",\"pinned\":true}]}"
+    )
+    check(legacyBackup != null && legacyBackup.size == 1)
+    check(legacyBackup!![0].sortOrder == null)
+    check(legacyBackup[0].category == "")
+    check(
+        BackupLogic.merge(emptyList(), legacyBackup).toAdd[0].label == "Lama"
     )
 
     println("PureLogicChecks: semua pemeriksaan lolos")
